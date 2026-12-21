@@ -28,3 +28,18 @@ Changes:
 Why: the old 11-argument `fb_draw_text` is removed.
 
 Verification: clang syntax check with the stub headers, no new errors against the previous commit. Not run on hardware.
+
+December 20, 2026, 23:20 CST
+
+Goal: show a boot splash with the Trifractal logo, drawn from its vector paths.
+
+Changes:
+- `boot_splash.c` / `boot_splash.h` (new): `boot_splash_draw()` clears to black and draws "trifractal labs" (6x8 font, size 2), the logo in a 128 x 128 box centered horizontally (x 56, y 70), "oiriaOs v2.6.x" (size 2) and "2026 December 20" (size 1), then `refreshScreen()`. `boot_splash_show()` does that and waits `hold_ms`.
+- The logo is procedural, no image in flash. Geometry comes from `trifractal_logo_clean.svg` (3 primary eyes), stored as quarter-pixel vertices of the 128 box: 3 eye frames of 4 points and 3 stars of 48 points, 624 bytes of tables. The purple and red rings are two filled `fb_circle` calls each (outer color, then background inside). Each eye frame is 4 lines a -> b; `draw_stroke()` thickens each line to the SVG stroke width (3.16 px) with round caps by testing pixel centers against the segment. Each red iris is a filled `fb_circle`. Each black star is an even-odd polygon fill with horizontal `fb_line` spans.
+- Strings, colors, text sizes, y positions and the hold time are in `boot_splash_cfg` in `boot_splash.c`. The version and release date are placeholders, because the repo has no OS version or release date yet.
+- `dplbs.c` SCREEN stage: calls `boot_splash_show()` after `boot_ui_begin()` and before `boot_ui_stage("[SCREEN]", ...)`. The splash holds for 1500 ms, then the boot log draws over it. A failure is logged and boot continues. Puppet boots skip the SCREEN stage, so they show no splash. Periodic wakes do not enter dplbs.
+- `main/CMakeLists.txt`: added `boot_splash.c`.
+
+Why: the logo is vector and the framebuffer already has line and circle primitives, so a stored bitmap or an msvg parser is not needed.
+
+Verification: host build with gcc against the fb host-test stubs and the real fb_core/fb_draw/fb_text sources; the rendered 240x280 frame was checked against the SVG. Not built with ESP-IDF (not installed on the box) and not run on hardware.

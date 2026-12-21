@@ -13,6 +13,7 @@
 #include "nvs_flash.h"
 #include "esp_pm.h"
 #include "boot_ui.h"
+#include "boot_splash.h"
 #include "hardware/drivers/abstraction_layers/al_scr.h"
 
 /* Existing stage entry points. Declarations only; definitions stay where they are. */
@@ -195,6 +196,10 @@ static void run_state(dplbs_state_t s, dplbs_ctx_t* ctx) {
                 if (serr == ESP_OK) serr = screen_init();
                 if (serr != ESP_OK) ESP_LOGE(TAG, "screen: %s", esp_err_to_name(serr));
                 boot_ui_begin();
+                /* Logo splash first; it holds for its configured time, then the
+                   boot log takes the panel. */
+                if (boot_splash_show() != ESP_OK)
+                    ESP_LOGE(TAG, "boot splash not shown");
                 boot_ui_stage("[SCREEN]", "panel up", true);
             } else {
                 boot_ui_stage("[TABLE CHECK]", "expected hardware", !ctx->rescue);

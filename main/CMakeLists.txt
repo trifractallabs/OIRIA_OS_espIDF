@@ -25,6 +25,7 @@ idf_component_register(
         "../os_code/yapSys/yap_backend.cpp"
         "../os_code/core/com/hw_report.c"
         "../os_code/core/com/boot_ui.c"
+        "../os_code/core/com/boot_splash.c"   # boot logo splash
         "../hardware/drivers/rtc/ds3231.c"
         "../hardware/drivers/mag/ist8310.c"
         "../hardware/drivers/nfc/pn532.c"
