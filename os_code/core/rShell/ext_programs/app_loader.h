@@ -11,3 +11,9 @@ esp_err_t app_load_orp(const char* path);
 
 /* Walk /sdcard/apps. A bad package is logged. The rest are still admitted. */
 esp_err_t app_scan_installed(void);
+
+/* 1 after the app manager constructor. /app must not construct it. */
+int apps_manager_ready(void);
+
+/* /app list | /app open <name> | /app load <path> */
+int app_command(const char* line, char* out, size_t cap);

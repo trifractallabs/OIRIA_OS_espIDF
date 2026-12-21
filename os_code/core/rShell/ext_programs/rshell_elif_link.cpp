@@ -1,6 +1,7 @@
 #include "os_code/core/rShell/ext_programs/rshell_elif_link.hpp"
 #include "os_code/core/rShell/rshell_appmanager.hpp"
 #include "os_code/core/rShell/ext_programs/host_syms.h"
+#include "os_code/core/rShell/ext_programs/app_loader.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include <errno.h>
@@ -9,6 +10,8 @@
 #include <sys/stat.h>
 #include <cstring>
 #include <cstdlib>
+#include <stdio.h>
+#include <strings.h>
 
 static const char* TAG = "ElifLoader";
 
@@ -273,4 +276,69 @@ extern "C" esp_err_t app_elf_open(const char* name)
     opened = appManager::instance().open_app(name);
     if (opened.status != AppOpStatus::Ok || !opened.app) return ESP_FAIL;
     return ESP_OK;
+}
+
+static void copy_arg(char* dst, size_t cap, const char* src)
+{
+    size_t n = 0;
+    if (!dst || !cap) return;
+    if (!src) src = "";
+    while (src[n] && src[n] != '\r' && src[n] != '\n' && n + 1 < cap) {
+        dst[n] = src[n];
+        n++;
+    }
+    while (n && (dst[n - 1] == ' ' || dst[n - 1] == '\t')) n--;
+    dst[n] = 0;
+}
+
+extern "C" int app_command(const char* line, char* out, size_t cap)
+{
+    const char* p;
+    char arg[160];
+    if (!line || !out || cap < 16) return -1;
+    if (strncasecmp(line, "/app", 4) != 0) return -1;
+    p = line + 4;
+    while (*p == ' ') p++;
+    if (!apps_manager_ready()) {
+        snprintf(out, cap, "err: app manager not up\r\n");
+        return 0;
+    }
+    int list = strncasecmp(p, "list", 4) == 0 &&
+               (p[4] == 0 || p[4] == ' ' || p[4] == '\r' || p[4] == '\n');
+    if (*p == 0 || list) {
+        auto apps = appManager::instance().list_registered_apps();
+        int wr = snprintf(out, cap, "apps %u\r\n", (unsigned)apps.size());
+        if (wr < 0 || (size_t)wr >= cap) return 0;
+        for (const auto& a : apps) {
+            int n = snprintf(out + wr, cap - (size_t)wr, "%s\r\n", a.name.c_str());
+            if (n < 0 || (size_t)n >= cap - (size_t)wr) break;
+            wr += n;
+        }
+        return 0;
+    }
+    if (strncasecmp(p, "open ", 5) == 0) {
+        esp_err_t e;
+        copy_arg(arg, sizeof(arg), p + 5);
+        if (!arg[0]) {
+            snprintf(out, cap, "err: /app open <name>\r\n");
+            return 0;
+        }
+        e = app_elf_open(arg);
+        snprintf(out, cap, e == ESP_OK ? "ok open %s\r\n" : "err: open %s\r\n", arg);
+        return 0;
+    }
+    if (strncasecmp(p, "load ", 5) == 0) {
+        esp_err_t e;
+        copy_arg(arg, sizeof(arg), p + 5);
+        if (!arg[0]) {
+            snprintf(out, cap, "err: /app load <path>\r\n");
+            return 0;
+        }
+        e = app_load_orp(arg);
+        snprintf(out, cap, e == ESP_OK ? "ok load %s\r\n" : "err: load %s (%s)\r\n",
+                 arg, esp_err_to_name(e));
+        return 0;
+    }
+    snprintf(out, cap, "err: /app list|open <name>|load <path>\r\n");
+    return 0;
 }

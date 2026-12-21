@@ -39,7 +39,7 @@ Those open items are the old prerequisite list. The order is:
 
 ### Apps
 
-- [ ] Loader: scan `/sdcard/apps` (`<name>.orp`, `<name>/<name>.orp`, or `<name>/app.orp`). Checks hardware bits and component versions, then `elf_loader` relocates the image. The ELF entry must call `oiria_attach(create_app)` and return. Scan admits and does not open. `app_load_orp` and a hibernate restore open. A package with no window gets a text window. Not built on the chip from this tree. The menu still does not list the directory.
+- [ ] Loader: scan `/sdcard/apps` (`<name>.orp`, `<name>/<name>.orp`, or `<name>/app.orp`). Checks hardware bits and component versions, then `elf_loader` relocates the image. The ELF entry must call `oiria_attach(create_app)` and return. Scan admits and does not open. `app_load_orp`, `/app open`, and a hibernate restore open. A package with no window gets a text window. `/app list` prints the admitted names. The menu still does not draw the directory. Not run on the chip from this tree.
 - [ ] Menu reads the install directory. It does not hardcode a missing app.
 - [ ] Streams: the app manager drops a pipe before the app is destroyed. Pools and pipes are rows in the resource table.
 

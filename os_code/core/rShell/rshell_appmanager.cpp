@@ -342,6 +342,11 @@ void appManager::commit_deep(bool hibernate)
                       (int)names.size(), hibernate ? 1 : 0);
 }
 
+extern "C" int apps_manager_ready(void)
+{
+    return s_manager_up;
+}
+
 extern "C" void apps_commit_deep(int hibernate)
 {
     if (!s_manager_up) {

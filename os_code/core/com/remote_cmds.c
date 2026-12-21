@@ -1,5 +1,6 @@
 #include "remote_cmds.h"
 #include "hardware/drivers/sd_card/fs/fs_manager.h"
+#include "app_loader.h"
 #include "boot_mode_select.h"
 #include "driver/uart.h"
 #include "esp_log.h"
@@ -61,6 +62,13 @@ bool remote_handle_line(const char *line)
     if (strncasecmp(line, "/fs", 3) == 0) {
         char buf[1024];
         fs_command(line, buf, sizeof(buf));
+        reply(buf);
+        return true;
+    }
+
+    if (strncasecmp(line, "/app", 4) == 0) {
+        char buf[1024];
+        app_command(line, buf, sizeof(buf));
         reply(buf);
         return true;
     }
