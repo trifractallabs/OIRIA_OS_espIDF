@@ -3,27 +3,30 @@
 #include "esp_attr.h"
 #include <stdbool.h>
 
-RTC_DATA_ATTR uint8_t  hour              = 0;
-RTC_DATA_ATTR uint8_t  minute            = 0;
-RTC_DATA_ATTR bool     wake_main_now     = false;
-RTC_DATA_ATTR uint8_t  wake_reason       = 0;
-RTC_DATA_ATTR uint8_t  force_tag         = 0;   // main/BMA sets; ULP consumes
+/* RTC_DATA_ATTR stays on the externs in ulp_main.h only.
+   The macro uses __COUNTER__, so a second use here gets a different
+   .rtc.data.N and the compiler drops it. */
+uint8_t  hour              = 0;
+uint8_t  minute            = 0;
+bool     wake_main_now     = false;
+uint8_t  wake_reason       = 0;
+uint8_t  force_tag         = 0;   // main/BMA sets; ULP consumes
 
-RTC_DATA_ATTR uint16_t timer0_remain_min = 0;
-RTC_DATA_ATTR uint16_t timer1_remain_min = 0;
-RTC_DATA_ATTR uint16_t timer2_remain_min = 0;
-RTC_DATA_ATTR uint8_t  timer_running     = 0;
+uint16_t timer0_remain_min = 0;
+uint16_t timer1_remain_min = 0;
+uint16_t timer2_remain_min = 0;
+uint8_t  timer_running     = 0;
 
-RTC_DATA_ATTR uint8_t  alarm0_hh = 8;
-RTC_DATA_ATTR uint8_t  alarm0_mm = 0;
-RTC_DATA_ATTR uint8_t  alarm1_hh = 0;
-RTC_DATA_ATTR uint8_t  alarm1_mm = 0;
-RTC_DATA_ATTR uint8_t  alarm2_hh = 0;
-RTC_DATA_ATTR uint8_t  alarm2_mm = 0;
-RTC_DATA_ATTR uint8_t  alarm3_hh = 0;
-RTC_DATA_ATTR uint8_t  alarm3_mm = 0;
-RTC_DATA_ATTR uint8_t  alarm_enabled = 0;
-RTC_DATA_ATTR uint8_t  alarm_fired   = 0;
+uint8_t  alarm0_hh = 8;
+uint8_t  alarm0_mm = 0;
+uint8_t  alarm1_hh = 0;
+uint8_t  alarm1_mm = 0;
+uint8_t  alarm2_hh = 0;
+uint8_t  alarm2_mm = 0;
+uint8_t  alarm3_hh = 0;
+uint8_t  alarm3_mm = 0;
+uint8_t  alarm_enabled = 0;
+uint8_t  alarm_fired   = 0;
 
 static uint16_t get_timer_remain(int i)
 {

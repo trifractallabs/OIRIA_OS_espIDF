@@ -232,7 +232,7 @@ extern "C" void app_main(void) {
         for (int i = 0; i < n; ++i) {
             const char* name = boot_app_name(i);
             if (name && name[0])
-                appManager::getInstance().open_app(name);
+                appManager::instance().open_app(name);
         }
         boot_clear_hibernate();
     }
@@ -296,7 +296,7 @@ WindowManager::getInstance().UpdateAll(false, true, true, true);
         esp_task_wdt_reset();
 
         {
-            auto focused = appManager::getInstance().get_focused_app();
+            auto focused = appManager::instance().get_focused_app();
             int menu = !focused;
             if (focused) {
                 const char* n = focused->get_app_name();

@@ -239,8 +239,7 @@ bool os_conf_load(const char* sd_path)
             fclose(f);
         }
     }
-    if (&_binary_os_conf_start[0] != &_binary_os_conf_end[0] &&
-        _binary_os_conf_end > _binary_os_conf_start) {
+    if (&_binary_os_conf_end[0] > &_binary_os_conf_start[0]) {
         size_t n = (size_t)(_binary_os_conf_end - _binary_os_conf_start);
         char* buf = (char*)malloc(n + 1);
         if (buf) {

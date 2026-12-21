@@ -226,6 +226,7 @@ idf_component_register(
         "../os_code/core/rs_vm"
         "../os_code/core/rs_vm/vm"
         "../hardware/wiring"
+        "../hardware/drivers/sd_card/fs"
         "../hardware/drivers/psram_std"
         "../os_code/core/notification_sys"
         "../Fboot"

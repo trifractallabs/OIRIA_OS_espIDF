@@ -199,9 +199,10 @@ esp_err_t bma400_configure_shake_wake(bma400_dev_t *dev, float threshold_g)
 
     // Must be in a mode where we can write config; sleep is fine for most regs,
     // but wake-up interrupt is evaluated in low-power. Configure first, then enter LP.
-    uint8_t thres = (uint8_t)(threshold_g / wkup_lsb_g(BMA400_RANGE_2G) + 0.5f);
-    if (thres == 0) thres = 1;
-    if (thres > 255) thres = 255;
+    float steps = threshold_g / wkup_lsb_g(BMA400_RANGE_2G) + 0.5f;
+    if (steps < 1.f) steps = 1.f;
+    if (steps > 255.f) steps = 255.f;
+    uint8_t thres = (uint8_t)steps;
 
     ESP_LOGI(TAG, "shake-wake threshold %.2f g → %u LSB (2g range)", threshold_g, thres);
 
