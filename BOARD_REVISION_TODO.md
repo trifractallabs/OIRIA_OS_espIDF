@@ -2,7 +2,17 @@
 
 Reviewed from the board repo [sera5m/OIRIA_board](https://github.com/sera5m/OIRIA_board) (`esp32smart/esp32smart.kicad_sch`, and that folder's `bom.csv` / `esp32smart.csv` where noted), plus firmware `hardware/wiring/wiring.h`. Items below are things a respin should fix so the firmware can actually do the corresponding job. Single-point touch is fine by design and is not a todo.
 
-`wiring.h` and the older BOM CSVs do not match this schematic (different refdes, and many GPIOs). Treat the schematic as the board truth; update firmware after the respin.
+`wiring.h` and the schematic have both drifted. Neither is the pin map. Do not arm a pin from one of them until it has been named again.
+
+Decided 2026-12-20:
+
+- The firmware may be ahead of the PCB. Checks still run. A bench unit does not refuse to boot because a part from a later board is missing. It logs the miss and continues.
+- The respin adds. It does not remove functions. Power, USB, the expansion port, the radio pins, and the boot-strap pins are all in that work, plus later revisions.
+- LoRa is on the watch, on the SD card's SPI, with its own chip select. The GPIO 10–13 numbers in `wiring.h` are the LCD. They are not the radio. The real chip select is not known yet.
+- The CC1101 is not on the watch. It is a companion, off the expansion port.
+- The expansion port is power, I2C, and two GPIOs that can do I2S. Those two can also be a UART, because the ESP32-S3 matrix allows it.
+- USB on this connector can be host or device. The firmware that tells host, device, and charge-only apart is later.
+- The panel has no read line. If `st7789v2` reaches READY, the probe says the panel is present. A failed init is the failure. Do not enter rescue because an ID read is impossible.
 
 Unused expander pins for new signals: TCA9539 `IO1_3`–`IO1_7`. Unused ESP32 pins: IO35, IO36, IO37, IO43, IO44 — none of these are ADC.
 

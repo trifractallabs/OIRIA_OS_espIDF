@@ -78,11 +78,19 @@ Boot on a bare board reaches the menu or the serial prompt. A missing sensor is 
 
 ## 3. App loader and builder
 
-### Loader (on device)
+### Decided 2026-12-20
+
+- An installed app is an ORP package in `/sdcard/apps/<name>/`: an ELF plus the offsets the package format already has. That is the same idea as a manifest next to an ELF. There is no second loader.
+- Before the loader, two tables. The resource table, and a component version table in the Arch sense: the package names the capabilities, the hardware, and the `major.minor` it needs. A major mismatch refuses the load. A newer minor warns and runs.
+- A capability is granted at load and not again. Pin access is one of those capabilities. If the package did not ask for it, the write does not happen. There is no mutex on the pin write.
+- A loaded app may call the firmware. The proof that it loaded is a window with text.
+- Deep sleep closes the app processes. A little state goes to NVS. The pools go to the SD card, one file overwritten per app. Light sleep leaves the apps in RAM and does not tear them down. A periodic wake does not restore apps.
+- FAT, exFAT, LittleFS, and ext4 all need to partition, read, and write.
+- USB waits. The connector can be host or device. The firmware later picks host, device, or charge-only.
 
 Today: menu entry "Load test_app" with a hardcoded name. `rshell_elif_link` can load an ELF from a path. No picker. No install directory. A bad ELF can take the device down.
 
-Spec:
+Spec, superseded by the decisions above where they disagree. The package is an ORP file, not a separate `app.json`. The checks below still apply.
 
 - Install directory: `/sdcard/apps/<name>/app.elf` plus `app.json` (name, version, capabilities).
 - Picker: file viewer, or a loader entry, lists `app.json` files and loads the matching ELF.

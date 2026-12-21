@@ -14,9 +14,13 @@ The rest of the project list was already in other files. Those are the source. T
 
 Those open items are the old prerequisite list. The order is:
 
-1. Architectural boundaries. The filesystem door is done. `dplbs` stays the checklist and `Fboot` stays the toolbox.
-2. Resource table and wake subscribe are in. The claim door for GPIO and wireless is not.
-3. Sleep and wake is next. Idle is the menu for five minutes.
+1. Resource table. A capability is granted when the app is loaded, not on each use. Pin access is a capability. No capability, no write. No mutex on the write.
+2. Component version table. The package names `major.minor`. A different major refuses the load. A newer minor warns and runs.
+3. Loader. An ORP package in `/sdcard/apps/<name>/`. A bad file returns to the menu. The proof is a window with text.
+4. Sleep. Deep sleep closes the apps, writes a little state to NVS and the pools to the card. Light sleep leaves them in RAM.
+5. Filesystems. FAT, exFAT, LittleFS, and ext4: partition, read, and write.
+6. The panel probe passes when the driver reaches READY. It cannot be asked for an ID.
+7. USB is later. Host, device, or charge-only is a software choice. The connector can already be host or device.
 
 ## Still open, from those files
 
