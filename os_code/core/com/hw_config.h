@@ -14,6 +14,7 @@ typedef enum {
 } hw_config_t;
 
 const char* hw_config_name(hw_config_t c);
+/* Known names, or HW_CFG_COUNT when the string is not one of them. */
 hw_config_t hw_config_from_name(const char* name);
 
 /* Returns 1 and writes crit if the config names the device. 0 if not. */

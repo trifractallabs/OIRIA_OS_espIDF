@@ -76,6 +76,9 @@ public:
     void force_kill_app(const std::string& name);
     void draw_all();
     void DestroyAllApps();
+    /* Deep sleep. Saves pools to the card and a name list to NVS, then
+       closes the apps. Not used for light sleep. */
+    void commit_deep(bool hibernate);
 
     // Focus / input. set_focused_app and unfocus are the only highlight writers.
     // Neither waits; focus_app optionally waits for one compositor frame.

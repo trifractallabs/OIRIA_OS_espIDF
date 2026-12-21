@@ -80,4 +80,7 @@ esp_err_t fs_poll(fs_volume_t* vol);
 esp_err_t fs_mount(fs_volume_t* vol, const char* target);
 esp_err_t fs_eject(fs_volume_t* vol, const char* target);
 
+/* Give the SD card to a PC over USB. Local /sdcard comes down. */
+esp_err_t fs_expose(void);
+
 esp_err_t fs_shutdown(void);

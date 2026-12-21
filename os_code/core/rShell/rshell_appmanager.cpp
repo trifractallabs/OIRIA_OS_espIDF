@@ -12,6 +12,10 @@
 #include "os_code/core/com/res_table.h"
 #include "os_code/core/com/wake_sub.h"
 #include "os_code/core/com/boot_kind.h"
+#include "apps_sleep.h"
+#include <sys/stat.h>
+#include <errno.h>
+#include <unistd.h>
 //#include "os_code/middle_layer/input/input_handler.hpp" 
 #include "os_code/middle_layer/input/hid_t.h"
 
@@ -21,6 +25,66 @@
 
 
 static const char* TAG = "AppManager";
+
+/* Set at the end of the constructor. Early boot must not construct
+   the manager just to clear a hibernate flag. */
+static int s_manager_up;
+
+/* One file per pool, overwritten. A slash in a name must not leave rpool/. */
+static void pool_file_rel(const char* name, int index, char* out, size_t n)
+{
+    char safe[17];
+    size_t j = 0;
+    if (!name) name = "app";
+    for (size_t i = 0; name[i] && j + 1 < sizeof(safe); ++i) {
+        unsigned char c = (unsigned char)name[i];
+        int ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                 (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+        safe[j++] = ok ? (char)c : '_';
+    }
+    safe[j] = 0;
+    if (!safe[0]) {
+        safe[0] = 'a'; safe[1] = 'p'; safe[2] = 'p'; safe[3] = 0;
+    }
+    snprintf(out, n, "rpool/%s_%d", safe, index);
+}
+
+static void restore_pools(const std::shared_ptr<AppBase>& app)
+{
+    const char* name;
+    int i = 0;
+    if (!app) return;
+    name = app->get_app_name();
+    for (const auto& pool : app->get_owned_pools()) {
+        char rel[64];
+        char full[96];
+        if (pool && pool->size() > 0) {
+            pool_file_rel(name, i, rel, sizeof(rel));
+            snprintf(full, sizeof(full), "/sdcard/%s.rpool", rel);
+            /* Missing file is normal. load_from_rpool logs that as an error. */
+            if (access(full, F_OK) == 0) pool->load_from_rpool(rel);
+        }
+        i++;
+    }
+}
+
+/* Proof a package opened: a window with the name, if it did not open one.
+   registerWindow is the compositor's door. add_window is not a method. */
+static void proof_window(const std::shared_ptr<AppBase>& app, const char* title)
+{
+    WindowCfg cfg;
+    std::shared_ptr<Window> win;
+    if (!app || app->get_main_window()) return;
+    cfg.win_width = v_env.screen_dim_w ? v_env.screen_dim_w : 240;
+    cfg.win_height = v_env.screen_dim_h ? v_env.screen_dim_h : 280;
+    cfg.ShowNameAtTopOfWindow = true;
+    strncpy(cfg.name, title ? title : "app", sizeof(cfg.name) - 1);
+    cfg.name[sizeof(cfg.name) - 1] = 0;
+    win = std::make_shared<Window>(cfg, title ? title : "app");
+    if (!win) return;
+    if (!WindowManager::getInstance().registerWindow(win)) return;
+    app->bind_main_window(win);
+}
 
 // =======================================================
 
@@ -47,6 +111,7 @@ appManager::appManager() : ref_wm(WindowManager::getInstance()) {
     ESP_LOGI(TAG, "AppManager initialized");
     notification_system_init();
     wake_set_resume(resume_from_wake);
+    s_manager_up = 1;
 }
 
 appManager::~appManager() {
@@ -172,6 +237,9 @@ OpenAppResult appManager::open_app(const std::string& name) {
     // Initialize and start
     app->init();
     app->start_task();
+    restore_pools(app);
+    /* Built-in apps open their own window. A package that did not gets one. */
+    if (!manifest.is_system_app) proof_window(app, name.c_str());
 
     // Store in running
     running_apps[name] = app;
@@ -229,6 +297,58 @@ void appManager::DestroyAllApps() {
     }
     active_pipes.clear();
     ESP_LOGI(TAG, "All apps destroyed");
+}
+
+void appManager::commit_deep(bool hibernate)
+{
+    struct Snap {
+        std::string name;
+        std::vector<std::shared_ptr<DataPool>> pools;
+    };
+    std::vector<Snap> snap;
+    std::vector<const char*> names;
+    snap.reserve(apps.size());
+    for (const auto& app : apps) {
+        Snap s;
+        if (!app || !app->get_app_name() || !app->get_app_name()[0]) continue;
+        s.name = app->get_app_name();
+        s.pools = app->get_owned_pools();
+        snap.push_back(std::move(s));
+    }
+    if (snap.empty()) {
+        /* Nothing running. Do not replace the saved names with an empty list. */
+        boot_names_set_flag(hibernate ? 1 : 0);
+        return;
+    }
+    /* The card may be absent. Shutdown still has to finish. */
+    if (mkdir("/sdcard/rpool", 0775) != 0 && errno != EEXIST)
+        ESP_LOGW(TAG, "rpool dir: %d", errno);
+    for (const auto& s : snap) {
+        int i = 0;
+        for (const auto& pool : s.pools) {
+            char rel[64];
+            if (pool && pool->size() > 0) {
+                pool_file_rel(s.name.c_str(), i, rel, sizeof(rel));
+                if (!pool->save_to_rpool(rel))
+                    ESP_LOGW(TAG, "pool %s not saved", rel);
+            }
+            i++;
+        }
+    }
+    names.reserve(snap.size());
+    for (const auto& s : snap) names.push_back(s.name.c_str());
+    for (const auto& s : snap) force_kill_app(s.name);
+    boot_names_commit(names.empty() ? nullptr : names.data(),
+                      (int)names.size(), hibernate ? 1 : 0);
+}
+
+extern "C" void apps_commit_deep(int hibernate)
+{
+    if (!s_manager_up) {
+        boot_names_set_flag(hibernate ? 1 : 0);
+        return;
+    }
+    appManager::instance().commit_deep(hibernate != 0);
 }
 
 // =======================================================

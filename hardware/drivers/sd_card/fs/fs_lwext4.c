@@ -28,6 +28,9 @@ static int bd_unlock(struct ext4_blockdev* bdev) { (void)bdev; return EOK; }
 static int bd_bread(struct ext4_blockdev* bdev, void* buf,
                     uint64_t blk_id, uint32_t blk_cnt) {
     oiria_ext4_ctx_t* o = bdev->bdif->p_user;
+    /* blk_id is a physical sector counted from the start of the card.
+       ext4_blocks_get_direct adds part_offset before this callback.
+       Adding part_lba again would write the wrong LBA. */
     if (!o || !o->dev) return EIO;
     return fs_block_read(o->dev, blk_id, buf, blk_cnt) == ESP_OK ? EOK : EIO;
 }
@@ -35,6 +38,7 @@ static int bd_bread(struct ext4_blockdev* bdev, void* buf,
 static int bd_bwrite(struct ext4_blockdev* bdev, const void* buf,
                      uint64_t blk_id, uint32_t blk_cnt) {
     oiria_ext4_ctx_t* o = bdev->bdif->p_user;
+    /* Same rule as bd_bread: blk_id is already absolute. */
     if (!o || !o->dev) return EIO;
     return fs_block_write(o->dev, blk_id, buf, blk_cnt) == ESP_OK ? EOK : EIO;
 }

@@ -51,6 +51,10 @@ esp_err_t st7789v2_send_runs(const uint16_t* front, const fb_run_t* runs, uint16
 
 dev_sm_t st7789v2_state(void);
 
+/* No read line on this panel. READY means init finished.
+   IDLE or PROBE means init has not run yet, which is not "missing". */
+esp_err_t probe_st7789(void* ctx);
+
 #ifdef __cplusplus
 }
 #endif

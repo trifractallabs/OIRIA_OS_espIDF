@@ -1,252 +1,276 @@
-#include "os_code/core/rShell/rshell_elif_link.hpp"
+#include "os_code/core/rShell/ext_programs/rshell_elif_link.hpp"
 #include "os_code/core/rShell/rshell_appmanager.hpp"
+#include "os_code/core/rShell/ext_programs/host_syms.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
-#include "esp_elf.h"
-#include "esp_elf_adapter.h"
-#include "esp_elf_symbol.h"
-#include "esp_vfs_fat.h"
-#include "sdmmc_cmd.h"
+#include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <cstring>
+#include <cstdlib>
 
 static const char* TAG = "ElifLoader";
 
-// ================================================================
-// Singleton
-// ================================================================
+/* The ELF entry has no context pointer. This is the load in progress.
+   One load at a time: boot scan is one task. */
+struct Offer {
+    const char* name = nullptr;
+    uint32_t caps = 0;
+    std::shared_ptr<AppBase> app;
+    int called = 0;
+};
+static Offer s_offer;
+
+extern "C" int oiria_attach(void* create_fn)
+{
+    ApplicationConfig cfg;
+    AppFactoryFunc factory;
+    if (!s_offer.name || !create_fn || s_offer.called) return -1;
+    factory = (AppFactoryFunc)create_fn;
+    cfg.name = s_offer.name;
+    cfg.stack_size_bytes = 8192;
+    cfg.priority = 5;
+    cfg.tick_rate_hz = 10;
+    /* The package's bits, including zero. The ELF does not choose them. */
+    cfg.capabilities = s_offer.caps;
+    s_offer.app = factory(cfg);
+    s_offer.called = 1;
+    if (!s_offer.app) return -1;
+    ESP_LOGI(TAG, "attached %s caps=0x%lx", s_offer.name, (unsigned long)s_offer.caps);
+    return 0;
+}
+
+static int ensure_syms(void)
+{
+    static int ready;
+    static const struct esp_elfsym tab[] = {
+        ESP_ELFSYM_EXPORT(oiria_attach),
+        ESP_ELFSYM_END
+    };
+    int r;
+    if (ready) return 0;
+    if (host_syms_register() != 0) return -1;
+    r = esp_elf_register_symbol(tab);
+    if (r != 0 && r != -EEXIST) {
+        ESP_LOGE(TAG, "attach symbol %d", r);
+        return r;
+    }
+    ready = 1;
+    return 0;
+}
 
 RshellElifLoader& RshellElifLoader::instance() {
     static RshellElifLoader inst;
     return inst;
 }
 
-// ================================================================
-// Main Load Function
-// ================================================================
-
-std::shared_ptr<AppBase> RshellElifLoader::load_from_sd(const std::string& path) {
-    ESP_LOGI(TAG, "Loading ELF app from: %s (IS_sandboxed=%d)", path.c_str(), (int)IS_sandboxed);
-    
-    // Check if already loaded
-    for (const auto& [name, loaded] : loaded_apps) {
-        if (loaded.elf_path == path) {
-            ESP_LOGW(TAG, "App already loaded: %s", name.c_str());
-            return loaded.app;
-        }
-    }
-    
-    // 1. Load the ELF file
-    void* elf_handle = nullptr;
-    size_t elf_size = 0;
-    if (!load_elf_file(path, &elf_handle, &elf_size)) {
-        ESP_LOGE(TAG, "Failed to load ELF: %s", path.c_str());
-        return nullptr;
-    }
-    
-    // 2. Find the app name (try to get from ELF or use filename)
-    std::string app_name = path;
-    size_t last_slash = app_name.find_last_of('/');
-    if (last_slash != std::string::npos) {
-        app_name = app_name.substr(last_slash + 1);
-    }
-    size_t dot = app_name.find_last_of('.');
-    if (dot != std::string::npos) {
-        app_name = app_name.substr(0, dot);
-    }
-    
-    // 3. Create app from ELF
-    std::shared_ptr<AppBase> app;
-    if (!create_app_from_elf(elf_handle, app_name, app)) {
-        ESP_LOGE(TAG, "Failed to create app from ELF");
-        // Clean up ELF
-        esp_elf_unload(elf_handle);
-        return nullptr;
-    }
-    
-    // 4. Store loaded app info
-    LoadedApp loaded;
-    loaded.name = app_name;
-    loaded.app = app;
-    loaded.elf_handle = elf_handle;
-    loaded.elf_path = path;
-    loaded.memory_used = elf_size;
-    
-    loaded_apps[app_name] = loaded;
-    
-    ESP_LOGI(TAG, "Successfully loaded ELF app: %s (size: %zu bytes)", 
-             app_name.c_str(), elf_size);
-    
-    return app;
-}
-
-// ================================================================
-// Load ELF File
-// ================================================================
-
-bool RshellElifLoader::load_elf_file(const std::string& path, void** out_handle, size_t* out_size) {
-    // Open the ELF file from SD card
-    int fd = open(path.c_str(), O_RDONLY);
+bool RshellElifLoader::read_file(const std::string& path, uint8_t** out, size_t* out_n)
+{
+    int fd;
+    struct stat st;
+    uint8_t* buf;
+    ssize_t nread;
+    if (!out || !out_n) return false;
+    *out = nullptr;
+    *out_n = 0;
+    fd = open(path.c_str(), O_RDONLY);
     if (fd < 0) {
-        ESP_LOGE(TAG, "Failed to open ELF file: %s", path.c_str());
+        ESP_LOGE(TAG, "open %s failed", path.c_str());
         return false;
     }
-    
-    // Get file size
-    struct stat st;
-    if (fstat(fd, &st) != 0) {
-        ESP_LOGE(TAG, "Failed to stat ELF file");
+    if (fstat(fd, &st) != 0 || st.st_size <= 0) {
         close(fd);
         return false;
     }
-    
-    *out_size = st.st_size;
-    
-    // Read the entire file into a buffer (PSRAM if available)
-    void* elf_data = heap_caps_malloc(st.st_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (!elf_data) {
-        elf_data = malloc(st.st_size);
-        if (!elf_data) {
-            ESP_LOGE(TAG, "Failed to allocate memory for ELF");
-            close(fd);
-            return false;
-        }
+    buf = (uint8_t*)heap_caps_malloc((size_t)st.st_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buf) buf = (uint8_t*)malloc((size_t)st.st_size);
+    if (!buf) {
+        close(fd);
+        return false;
     }
-    
-    ssize_t bytes_read = read(fd, elf_data, st.st_size);
+    nread = read(fd, buf, (size_t)st.st_size);
     close(fd);
-    
-    if (bytes_read != st.st_size) {
-        ESP_LOGE(TAG, "Failed to read entire ELF file");
-        free(elf_data);
+    if (nread != st.st_size) {
+        free(buf);
         return false;
     }
-    
-    // Load ELF using esp_elf_loader
-    esp_elf_error_t err = esp_elf_load(elf_data, st.st_size, out_handle);
-    if (err != ESP_ELF_OK) {
-        ESP_LOGE(TAG, "esp_elf_load failed: %d", err);
-        free(elf_data);
-        return false;
-    }
-    
-    ESP_LOGI(TAG, "ELF loaded successfully, handle: %p", *out_handle);
-    free(elf_data);  // The ELF loader makes its own copy
+    *out = buf;
+    *out_n = (size_t)st.st_size;
     return true;
 }
 
-// ================================================================
-// Resolve Symbol
-// ================================================================
+std::shared_ptr<AppBase> RshellElifLoader::load_image(const void* elf, size_t n,
+                                                      const std::string& name,
+                                                      uint32_t caps)
+{
+    auto have = loaded_apps.find(name);
+    uint8_t* owned = nullptr;
+    const uint8_t* image;
+    int rel;
+    std::shared_ptr<AppBase> app;
+    if (have != loaded_apps.end() && have->second.app) return have->second.app;
+    if (!elf || !n || name.empty()) return nullptr;
+    if (ensure_syms() != 0) return nullptr;
 
-void* RshellElifLoader::resolve_symbol(void* handle, const char* symbol_name) {
-    if (!handle || !symbol_name) return nullptr;
-    
-    void* symbol = esp_elf_get_symbol_addr(handle, symbol_name);
-    if (!symbol) {
-        ESP_LOGW(TAG, "Symbol not found: %s", symbol_name);
+    /* relocate requires a 4-byte aligned buffer. An ORP slice may not be. */
+    if (((uintptr_t)elf & 3) == 0) {
+        image = (const uint8_t*)elf;
+    } else {
+        owned = (uint8_t*)malloc(n);
+        if (!owned) return nullptr;
+        memcpy(owned, elf, n);
+        image = owned;
     }
-    return symbol;
+
+    LoadedApp slot;
+    slot.name = name;
+    slot.memory_used = n;
+    if (esp_elf_init(&slot.elf) < 0) {
+        free(owned);
+        return nullptr;
+    }
+    slot.elf_live = 1;
+    rel = esp_elf_relocate(&slot.elf, image, n);
+    free(owned);
+    if (rel < 0) {
+        ESP_LOGE(TAG, "relocate %s: %d", name.c_str(), rel);
+        esp_elf_deinit(&slot.elf);
+        return nullptr;
+    }
+
+    s_offer.name = name.c_str();
+    s_offer.caps = caps;
+    s_offer.app.reset();
+    s_offer.called = 0;
+    /* Entry must call oiria_attach and return. The app task starts later. */
+    esp_elf_request(&slot.elf, 0, 0, nullptr);
+    s_offer.name = nullptr;
+    app = s_offer.app;
+    s_offer.app.reset();
+    if (!s_offer.called || !app) {
+        ESP_LOGE(TAG, "%s entry did not call oiria_attach", name.c_str());
+        esp_elf_deinit(&slot.elf);
+        return nullptr;
+    }
+    slot.app = app;
+    loaded_apps[name] = slot;
+    return app;
 }
 
-// ================================================================
-// Create App from ELF
-// ================================================================
-
-bool RshellElifLoader::create_app_from_elf(void* handle, const std::string& name,
-                                           std::shared_ptr<AppBase>& out_app) {
-    // Look for the required symbols
-    // Option 1: Direct AppFactory function
-    auto* factory = (AppFactoryFunc)resolve_symbol(handle, "create_app");
-    
-    if (factory) {
-        // Build config
-        ApplicationConfig cfg;
-        cfg.name = name.c_str();
-        cfg.stack_size_bytes = 8192;
-        cfg.priority = 5;
-        cfg.tick_rate_hz = 10;
-        cfg.capabilities = static_cast<uint32_t>(AppCapability::FULLSCREEN) |
-                           static_cast<uint32_t>(AppCapability::NEEDS_WINDOW);
-        
-        out_app = factory(cfg);
-        if (out_app) {
-            ESP_LOGI(TAG, "App created via factory: %s", name.c_str());
-            return true;
-        }
+std::shared_ptr<AppBase> RshellElifLoader::load_from_sd(const std::string& path)
+{
+    uint8_t* buf = nullptr;
+    size_t n = 0;
+    std::string app_name = path;
+    std::shared_ptr<AppBase> app;
+    size_t slash;
+    size_t dot;
+    for (const auto& it : loaded_apps) {
+        if (it.second.elf_path == path && it.second.app) return it.second.app;
     }
-    
-    // Option 2: Find a class constructor (advanced - we'll skip for now)
-    ESP_LOGE(TAG, "No create_app symbol found in ELF");
-    return false;
+    if (!read_file(path, &buf, &n)) return nullptr;
+    slash = app_name.find_last_of('/');
+    if (slash != std::string::npos) app_name = app_name.substr(slash + 1);
+    dot = app_name.find_last_of('.');
+    if (dot != std::string::npos) app_name = app_name.substr(0, dot);
+    app = load_image(buf, n, app_name,
+                     static_cast<uint32_t>(AppCapability::FULLSCREEN) |
+                     static_cast<uint32_t>(AppCapability::NEEDS_WINDOW));
+    free(buf);
+    if (app) {
+        auto it = loaded_apps.find(app_name);
+        if (it != loaded_apps.end()) it->second.elf_path = path;
+    }
+    return app;
 }
 
-// ================================================================
-// Unload App
-// ================================================================
+std::shared_ptr<AppBase> RshellElifLoader::load_package(const std::string& path,
+                                                        const std::string& name,
+                                                        uint32_t caps)
+{
+    uint8_t* buf = nullptr;
+    size_t n = 0;
+    std::shared_ptr<AppBase> app;
+    if (!read_file(path, &buf, &n)) return nullptr;
+    app = load_image(buf, n, name, caps);
+    free(buf);
+    if (app) {
+        auto it = loaded_apps.find(name);
+        if (it != loaded_apps.end()) it->second.elf_path = path;
+    }
+    return app;
+}
 
-bool RshellElifLoader::unload_app(const std::string& name) {
+bool RshellElifLoader::unload_app(const std::string& name)
+{
     auto it = loaded_apps.find(name);
-    if (it == loaded_apps.end()) {
-        ESP_LOGW(TAG, "App not found: %s", name.c_str());
-        return false;
-    }
-    
-    LoadedApp& loaded = it->second;
-    
-    // Close the app. Drop the dynamic manifest so the captured shared_ptr
-    // in the create lambda is released before the ELF is unloaded.
-    if (loaded.app) {
-        loaded.app->stop_task();
-        loaded.app.reset();
+    if (it == loaded_apps.end()) return false;
+    if (it->second.app) {
+        it->second.app->stop_task();
+        it->second.app.reset();
     }
     appManager::instance().unregister_dynamic_app(name);
-    
-    // Unload the ELF. After this point any remaining function pointers into
-    // the ELF are invalid. FreeRTOS task isolation does not protect memory.
-    if (loaded.elf_handle) {
-        esp_elf_unload(loaded.elf_handle);
-        loaded.elf_handle = nullptr;
+    if (it->second.elf_live) {
+        esp_elf_deinit(&it->second.elf);
+        it->second.elf_live = 0;
     }
-    
-    ESP_LOGI(TAG, "Unloaded app: %s", name.c_str());
     loaded_apps.erase(it);
     return true;
 }
 
-// ================================================================
-// Utility Functions
-// ================================================================
-
-bool RshellElifLoader::is_app_loaded(const std::string& name) const {
+bool RshellElifLoader::is_app_loaded(const std::string& name) const
+{
     return loaded_apps.find(name) != loaded_apps.end();
 }
 
-std::vector<std::string> RshellElifLoader::get_loaded_apps() const {
+std::vector<std::string> RshellElifLoader::get_loaded_apps() const
+{
     std::vector<std::string> names;
-    for (const auto& [name, loaded] : loaded_apps) {
-        names.push_back(name);
-    }
+    for (const auto& it : loaded_apps) names.push_back(it.first);
     return names;
 }
 
-bool RshellElifLoader::register_loaded_app(const std::string& name, 
-                                           std::shared_ptr<AppBase> app) {
-    if (!app) return false;
-    
-    // Create a manifest for the dynamic app
+bool RshellElifLoader::register_loaded_app(const std::string& name,
+                                           std::shared_ptr<AppBase> app,
+                                           uint32_t caps)
+{
     AppManifest manifest;
+    if (!app) return false;
     manifest.name = name;
     manifest.display_name = name;
     manifest.description = "Dynamic ELF app";
-    manifest.capabilities = static_cast<uint32_t>(AppCapability::FULLSCREEN) |
-                            static_cast<uint32_t>(AppCapability::NEEDS_WINDOW);
+    manifest.capabilities = caps;
     manifest.stack_size_bytes = 8192;
     manifest.priority = 5;
     manifest.tick_rate_hz = 10;
-    manifest.create = [app](const ApplicationConfig& cfg) { return app; };
-    
+    /* Open starts this object. It does not construct another. */
+    manifest.is_system_app = false;
+    manifest.create = [app](const ApplicationConfig& cfg) { (void)cfg; return app; };
     appManager::instance().register_dynamic_app(manifest);
     return true;
+}
+
+extern "C" esp_err_t app_elf_prepare(const uint8_t* elf, size_t n,
+                                     const char* name, uint32_t caps)
+{
+    std::shared_ptr<AppBase> app;
+    if (!elf || !n || !name || !name[0]) return ESP_ERR_INVALID_ARG;
+    if (RshellElifLoader::instance().is_app_loaded(name)) return ESP_OK;
+    app = RshellElifLoader::instance().load_image(elf, n, name, caps);
+    if (!app) return ESP_FAIL;
+    if (!RshellElifLoader::instance().register_loaded_app(name, app, caps)) {
+        RshellElifLoader::instance().unload_app(name);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+
+extern "C" esp_err_t app_elf_open(const char* name)
+{
+    OpenAppResult opened;
+    if (!name || !name[0]) return ESP_ERR_INVALID_ARG;
+    opened = appManager::instance().open_app(name);
+    if (opened.status != AppOpStatus::Ok || !opened.app) return ESP_FAIL;
+    return ESP_OK;
 }

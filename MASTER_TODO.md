@@ -15,7 +15,7 @@ The rest of the project list was already in other files. Those are the source. T
 Those open items are the old prerequisite list. The order is:
 
 1. Resource table. A capability is granted when the app is loaded, not on each use. Pin access is a capability. No capability, no write. No mutex on the write.
-2. Component version table. The package names `major.minor`. A different major refuses the load. A newer minor warns and runs.
+2. Component version table. The package names `major.minor`. A different major refuses the load. A required minor newer than the firmware refuses. An older or equal minor runs. Deprecated logs a warning and still runs.
 3. Loader. An ORP package in `/sdcard/apps/<name>/`. A bad file returns to the menu. The proof is a window with text.
 4. Sleep. Deep sleep closes the apps, writes a little state to NVS and the pools to the card. Light sleep leaves them in RAM.
 5. Filesystems. FAT, exFAT, LittleFS, and ext4: partition, read, and write.
@@ -34,18 +34,18 @@ Those open items are the old prerequisite list. The order is:
 ### Boot, sleep, power
 
 - [x] Idle policy: menu (no focused app, or the app named menu), 5 minutes without touch or an encoder event, and no stay request. `wake_sleep_if_idle` keeps VDDSDIO on, arms the timer, the ULP, GPIO, and UART0, and refuses if Wi-Fi or BLE is up. `light_sleep_enable` stays off so the compositor is not slept mid-frame. Current is not measured.
-- [x] Hibernate is a deep sleep, not a RAM image. `/bootseq hibernate` sets an RTC flag and the names of the apps that were open. A later normal deep boot, after dplbs finishes, calls `open_app` for those names. A periodic deep wake never enters dplbs and never restores. A periodic light wake runs listeners only, unless the encoder switch is held.
+- [x] Hibernate is a deep sleep, not a RAM image. `/bootseq shutdown` and `/bootseq hibernate` save pools to `/sdcard/rpool/<app>_<n>.rpool` and the names to NVS namespace `appsleep`. Hibernate reopens those names after dplbs. Shutdown keeps the names and does not reopen. A periodic deep wake never enters dplbs, never restores, and does not write the list. Light sleep does not call this. Not run on the watch from this tree.
 - [ ] Fuel gauge, charge-status pins, and battery sense are a board spin. See `BOARD_REVISION_TODO.md`. Firmware does not invent the pins.
 
 ### Apps
 
-- [ ] Loader: scan `/sdcard/apps/<name>/`, read `app.json`, call `app_load_orp`. A bad file unloads and returns to the menu. The apps themselves are in `_deprecated`.
+- [ ] Loader: scan `/sdcard/apps` (`<name>.orp`, `<name>/<name>.orp`, or `<name>/app.orp`). Checks hardware bits and component versions, then `elf_loader` relocates the image. The ELF entry must call `oiria_attach(create_app)` and return. Scan admits and does not open. `app_load_orp` and a hibernate restore open. A package with no window gets a text window. Not built on the chip from this tree. The menu still does not list the directory.
 - [ ] Menu reads the install directory. It does not hardcode a missing app.
 - [ ] Streams: the app manager drops a pipe before the app is destroyed. Pools and pipes are rows in the resource table.
 
 ### Display and input
 
-- [ ] ST7789 probe is a stub that returns not-found on a critical row, so a probe pass can enter rescue. The first hardware run has not happened (`ashtodo.md`).
+- [ ] ST7789 probe follows the panel state machine. READY or SLEEP is present. ERROR is a failure. IDLE or PROBE is not finished, not absent, and does not enter rescue. There is no ID read. The first hardware run has not happened (`ashtodo.md`).
 - [ ] Hit-testing and the widget tree exist. One shipping app on that tree does not. Health is in `_deprecated`.
 - [ ] Toolbar is a window. Title bar uses the window name. Confirm that on the panel, not only on the desktop renderer.
 

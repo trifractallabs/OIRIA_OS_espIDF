@@ -143,6 +143,24 @@ dev_sm_t st7789v2_state(void)
     return s_state;
 }
 
+esp_err_t probe_st7789(void* ctx)
+{
+    (void)ctx;
+    /* The panel cannot answer an ID read. The init state is the answer.
+       Not-finished is not absent: the boot probe runs before init. */
+    switch (s_state) {
+        case DEV_SM_READY:
+        case DEV_SM_SLEEP:
+            return ESP_OK;
+        case DEV_SM_ERROR:
+            return ESP_FAIL;
+        case DEV_SM_IDLE:
+        case DEV_SM_PROBE:
+        default:
+            return ESP_ERR_NOT_FINISHED;
+    }
+}
+
 static bool overclock_allowed(void)
 {
     return s_overclock_override_set ? s_overclock_override : cfg()->allow_overclock;

@@ -1,6 +1,34 @@
 # ESP-IDF main component. Firmware sources live in the repo root (parent of this file).
 # Do not nest this repo inside another example's main/ — clone and idf.py build from the root.
 
+# lwext4 is the submodule at third_party/lwext4 (GPL-2 file, some BSD files).
+# CONFIG_USE_DEFAULT_CFG skips include/generated/ext4_config.h, which is not
+# generated in this build. CONFIG_DEBUG_PRINTF stays off on the watch.
+set(LWEXT4_SRCS
+    "../third_party/lwext4/src/ext4.c"
+    "../third_party/lwext4/src/ext4_balloc.c"
+    "../third_party/lwext4/src/ext4_bcache.c"
+    "../third_party/lwext4/src/ext4_bitmap.c"
+    "../third_party/lwext4/src/ext4_block_group.c"
+    "../third_party/lwext4/src/ext4_blockdev.c"
+    "../third_party/lwext4/src/ext4_crc32.c"
+    "../third_party/lwext4/src/ext4_debug.c"
+    "../third_party/lwext4/src/ext4_dir.c"
+    "../third_party/lwext4/src/ext4_dir_idx.c"
+    "../third_party/lwext4/src/ext4_extent.c"
+    "../third_party/lwext4/src/ext4_fs.c"
+    "../third_party/lwext4/src/ext4_hash.c"
+    "../third_party/lwext4/src/ext4_ialloc.c"
+    "../third_party/lwext4/src/ext4_inode.c"
+    "../third_party/lwext4/src/ext4_journal.c"
+    "../third_party/lwext4/src/ext4_mbr.c"
+    "../third_party/lwext4/src/ext4_mkfs.c"
+    "../third_party/lwext4/src/ext4_partition.c"
+    "../third_party/lwext4/src/ext4_super.c"
+    "../third_party/lwext4/src/ext4_trans.c"
+    "../third_party/lwext4/src/ext4_xattr.c"
+)
+
 idf_component_register(
     SRCS
         "../tusb_hid_example_main.cpp"
@@ -108,28 +136,7 @@ idf_component_register(
         "../hardware/drivers/sd_card/fs/fs_ntfs.c"
         "../hardware/drivers/sd_card/fs/fs_api.c"
         "../hardware/drivers/sd_card/fs/fs_lwext4.c"
-        "../third_party/lwext4/src/ext4.c"
-        "../third_party/lwext4/src/ext4_balloc.c"
-        "../third_party/lwext4/src/ext4_bcache.c"
-        "../third_party/lwext4/src/ext4_bitmap.c"
-        "../third_party/lwext4/src/ext4_block_group.c"
-        "../third_party/lwext4/src/ext4_blockdev.c"
-        "../third_party/lwext4/src/ext4_crc32.c"
-        "../third_party/lwext4/src/ext4_debug.c"
-        "../third_party/lwext4/src/ext4_dir.c"
-        "../third_party/lwext4/src/ext4_dir_idx.c"
-        "../third_party/lwext4/src/ext4_extent.c"
-        "../third_party/lwext4/src/ext4_fs.c"
-        "../third_party/lwext4/src/ext4_hash.c"
-        "../third_party/lwext4/src/ext4_ialloc.c"
-        "../third_party/lwext4/src/ext4_inode.c"
-        "../third_party/lwext4/src/ext4_journal.c"
-        "../third_party/lwext4/src/ext4_mbr.c"
-        "../third_party/lwext4/src/ext4_mkfs.c"
-        "../third_party/lwext4/src/ext4_partition.c"
-        "../third_party/lwext4/src/ext4_super.c"
-        "../third_party/lwext4/src/ext4_trans.c"
-        "../third_party/lwext4/src/ext4_xattr.c"
+        ${LWEXT4_SRCS}
         "../hardware/drivers/sd_card/fs/fs_probe.c"
         "../hardware/drivers/sd_card/fs/fs_partition.c"
         "../hardware/drivers/sd_card/fs/fs_manager.c"
@@ -151,6 +158,7 @@ idf_component_register(
         "../os_code/core/window_env/AnimWorld.cpp"
         "../os_code/core/rShell/rshell_appFramework.cpp"
         "../os_code/core/rShell/rshell_appmanager.cpp"
+        "../os_code/core/rShell/ext_programs/rshell_elif_link.cpp"
         "../os_code/core/rs_vm/vm/rs_vm.cpp"
         "../os_code/core/rs_vm/vm/rs_vm_parse.cpp"
         "../os_code/core/rs_vm/vm/rs_vm_nseq.cpp"
@@ -170,6 +178,7 @@ idf_component_register(
         "../os_code/core/com/boot_role.c"
         "../os_code/core/com/os_conf.c"
         "../os_code/core/com/device_table.c"
+        "../os_code/core/com/comp_table.c"
         "../os_code/core/com/hw_config.c"
         "../os_code/core/com/dplbs.c"
         "../os_code/core/com/res_table.c"
@@ -221,11 +230,13 @@ idf_component_register(
         "../os_code/middle_layer/input"
         "../os_code/middle_layer/input/inputProscessorTask"
         "../os_code/core/rShell"
+        "../os_code/core/rShell/ext_programs"
         "../os_code/core/rShell/enviroment"
         "../os_code/core/window_env"
         "../os_code/core/rs_vm"
         "../os_code/core/rs_vm/vm"
         "../hardware/wiring"
+        "../hardware/drivers/sd_card"
         "../hardware/drivers/sd_card/fs"
         "../hardware/drivers/psram_std"
         "../os_code/core/notification_sys"
@@ -260,9 +271,19 @@ idf_component_register(
         freertos
         driver
         vfs
+        elf_loader
+        # IDF USB host library (usb/usb_host.h). Name is the component directory.
+        usb
+        # Managed component directory is namespace__name.
+        espressif__usb_host_msc
+        joltwallet__littlefs
 )
 
 target_compile_definitions(${COMPONENT_LIB} PRIVATE RSVM_IN_FIRMWARE=1)
+
+set_source_files_properties(${LWEXT4_SRCS} PROPERTIES
+    COMPILE_DEFINITIONS "CONFIG_USE_DEFAULT_CFG=1;CONFIG_DEBUG_PRINTF=0"
+)
 
 target_compile_options(${COMPONENT_LIB} PRIVATE
     -Wno-unused

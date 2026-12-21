@@ -1,5 +1,11 @@
 # st7789v2 notes
 
+December 20, 2026, 21:40 CST
+- The panel probe had to mean "init worked", not "an ID byte came back".
+- `probe_st7789` returns OK for READY or SLEEP, FAIL for ERROR, and ESP_ERR_NOT_FINISHED for IDLE or PROBE.
+- This panel has no MISO. A probe before init is not a missing panel, and it must not enter rescue.
+
+
 December 08, 2026, 12:51 CST
 
 ## Overclock flag

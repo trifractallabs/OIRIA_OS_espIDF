@@ -28,8 +28,8 @@ void AppBase::start_task() {
         ESP_LOGW(TAG, "App %s already has a task", get_app_name());
         return;
     }
-    ESP_LOGI(TAG, "attempting Creating task for app %s with stack %zu", cfg_.name, cfg_.stack_size_bytes);
-
+    /* force_close leaves this set. A later open of the same object has to run. */
+    should_stop_ = false;
     self_stop_ = false;
     parked_.store(false);
     const BaseType_t result = xTaskCreate(
@@ -159,6 +159,8 @@ bool AppBase::request_gpio_access(const char* why) const {
 }
 
 bool AppBase::claim_gpio(int pin) {
+    /* The bit was granted at load. This is not a lock. The table only
+       refuses the pin if another app already holds it. */
     if (!request_gpio_access("gpio")) return false;
     if (res_claim(get_app_name(), RES_GPIO, pin) != ESP_OK) return false;
     return true;

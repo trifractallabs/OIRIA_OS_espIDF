@@ -34,6 +34,22 @@ static const char* crit_str(device_criticality_t c) {
     }
 }
 
+/* PROBE is not a failure. The panel cannot answer an ID read, so the
+   boot probe before init returns NOT_FINISHED. Absent and error are
+   the only misses. */
+static device_status_t status_from_err(esp_err_t err)
+{
+    if (err == ESP_OK) return DEV_STATUS_PRESENT;
+    if (err == ESP_ERR_NOT_FINISHED) return DEV_STATUS_PROBE;
+    if (err == ESP_ERR_NOT_FOUND) return DEV_STATUS_ABSENT;
+    return DEV_STATUS_ERROR;
+}
+
+static int status_down(device_status_t s)
+{
+    return s == DEV_STATUS_ABSENT || s == DEV_STATUS_ERROR;
+}
+
 esp_err_t device_table_boot(bool* rescue_needed) {
     if (rescue_needed) *rescue_needed = false;
     g_device_table_count = 0;
@@ -55,21 +71,31 @@ esp_err_t device_table_boot(bool* rescue_needed) {
             e->status = DEV_STATUS_PROBE;
             continue;
         }
-        esp_err_t err = d->probe(d->probe_ctx);
-        if (err == ESP_OK) {
-            e->status = DEV_STATUS_PRESENT;
-        } else if (err == ESP_ERR_NOT_FOUND) {
-            e->status = DEV_STATUS_ABSENT;
-        } else {
-            e->status = DEV_STATUS_ERROR;
-        }
+        e->status = status_from_err(d->probe(d->probe_ctx));
 
-        if (e->status != DEV_STATUS_PRESENT && e->criticality == DEV_CRIT_CRITICAL) {
+        if (status_down(e->status) && e->criticality == DEV_CRIT_CRITICAL) {
             ESP_LOGE(TAG, "critical %s failed", d->name);
             if (rescue_needed) *rescue_needed = true;
         }
     }
     return ESP_OK;
+}
+
+void device_table_reprobe(void)
+{
+    for (int i = 0; i < g_device_table_count; ++i) {
+        device_entry_t* e = &g_device_table[i];
+        const driver_reg_t* d = NULL;
+        for (int j = 0; j < g_hw_auto_registry_count; ++j) {
+            if (g_driver_registry[j].name && e->name &&
+                strcmp(g_driver_registry[j].name, e->name) == 0) {
+                d = &g_driver_registry[j];
+                break;
+            }
+        }
+        if (!d || !d->probe) continue;
+        e->status = status_from_err(d->probe(d->probe_ctx));
+    }
 }
 
 int device_table_add(const char* name, device_class_t class_,
@@ -105,7 +131,7 @@ int device_table_count_class(device_class_t class_) {
 bool device_table_any_critical_failed(void) {
     for (int i = 0; i < g_device_table_count; ++i) {
         const device_entry_t* e = &g_device_table[i];
-        if (e->criticality == DEV_CRIT_CRITICAL && e->status != DEV_STATUS_PRESENT)
+        if (e->criticality == DEV_CRIT_CRITICAL && status_down(e->status))
             return true;
     }
     return false;
@@ -128,7 +154,7 @@ void device_table_dump(void) {
         ESP_LOGW(TAG, "critical device missing — rescue path");
     for (int i = 0; i < g_device_table_count; ++i) {
         const device_entry_t* e = &g_device_table[i];
-        if (e->criticality == DEV_CRIT_DEGRADED && e->status != DEV_STATUS_PRESENT)
+        if (e->criticality == DEV_CRIT_DEGRADED && status_down(e->status))
             ESP_LOGW(TAG, "degraded: %s absent, continuing", e->name);
     }
 }
@@ -181,7 +207,7 @@ int device_table_check_full(const char** degraded, int* n_degraded,
     int nd = 0, nc = 0;
     for (int i = 0; i < g_device_table_count; ++i) {
         device_entry_t* e = &g_device_table[i];
-        int down = e->status == DEV_STATUS_ABSENT || e->status == DEV_STATUS_ERROR;
+        int down = status_down(e->status);
         if (!down) continue;
         if (e->criticality == DEV_CRIT_CRITICAL && critical && nc < max_out)
             critical[nc++] = e->name;

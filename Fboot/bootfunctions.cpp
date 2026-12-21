@@ -399,6 +399,7 @@ sdmmc_card_t *card = nullptr;
 
     esp_err_t ret = esp_vfs_fat_sdspi_mount("/sdcard", &host, &slot, &mount, &card);
     if (ret != ESP_OK) {
+        card = nullptr;
         ESP_LOGE(TAG, "SD failed: %s (0x%x)", esp_err_to_name(ret), ret);
         return ret;
     }
@@ -425,6 +426,15 @@ sdmmc_card_t *card = nullptr;
     return ESP_OK;
 }
 
+/* The registry calls this. The weak stub always said absent, so a package
+   that named the card never loaded. MEDIUM mounts before TABLE_CHECK. */
+extern "C" esp_err_t probe_sd(void* ctx)
+{
+    (void)ctx;
+    if (!card) return ESP_ERR_NOT_FOUND;
+    return ESP_OK;
+}
+
 // ────────────────────────────────────────────────
 // New De-init / Re-init functions
 // ────────────────────────────────────────────────
@@ -436,8 +446,11 @@ esp_err_t stage_3_spi_deinit(void)
 
 esp_err_t sd_unmount(void)
 {
-    esp_err_t ret = esp_vfs_fat_sdcard_unmount("/sdcard", card);  // Add the card pointer
+    if (!card) return ESP_OK;
+    esp_err_t ret = esp_vfs_fat_sdcard_unmount("/sdcard", card);
     if (ret == ESP_OK) {
+        /* unmount_card_core frees this pointer. Leave it null. */
+        card = nullptr;
         ESP_LOGI(TAG, "SD unmounted successfully");
     } else {
         ESP_LOGE(TAG, "SD unmount failed: %s", esp_err_to_name(ret));

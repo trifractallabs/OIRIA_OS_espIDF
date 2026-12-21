@@ -30,6 +30,7 @@ extern void      hr_live_init(void);
 extern void      hr_profile_init(void);
 extern void      ble_link_start(void);
 extern void      bootloader_final_app(void);
+extern esp_err_t app_scan_installed(void);
 extern wake_check_t boot_check_why_awake(void);
 
 #include "os_code/core/rShell/enviroment/env_vars.h"
@@ -175,12 +176,24 @@ static void run_state(dplbs_state_t s, dplbs_ctx_t* ctx) {
             break;
 
         case DPLBS_S_SCREEN:
+            /* Init first. The probe cannot succeed before this. */
+            {
+                esp_err_t serr = screen_set_driver(&onboard_screen_driver);
+                if (serr == ESP_OK) serr = screen_init();
+                if (serr != ESP_OK) ESP_LOGE(TAG, "screen: %s", esp_err_to_name(serr));
+                boot_ui_begin();
+                /* Splash holds, then the boot log takes the panel. */
+                if (serr == ESP_OK && boot_splash_show() != ESP_OK)
+                    ESP_LOGE(TAG, "boot splash not shown");
+                boot_ui_stage("[SCREEN]", "panel up", serr == ESP_OK);
+            }
+            break;
+
         case DPLBS_S_TABLE_CHECK: {
-            /* Same check the apps use. Stage and result are separate.
-               Critical names go to rescue. Degraded names are logged. */
             const char* degraded[16];
             const char* critical[16];
             int nd = 0, nc = 0;
+            device_table_reprobe();
             device_table_check_full(degraded, &nd, critical, &nc, 16);
             for (int i = 0; i < nd; ++i)
                 ESP_LOGW(TAG, "degraded: %s", degraded[i]);
@@ -189,21 +202,7 @@ static void run_state(dplbs_state_t s, dplbs_ctx_t* ctx) {
             if (nc) ctx->rescue = true;
             device_table_dump();
             hw_report();
-            if (s == DPLBS_S_SCREEN) {
-                /* Panel up, so boot_ui_* is visible. Before this, refreshScreen()
-                   had no driver and the boot log never reached the screen. */
-                esp_err_t serr = screen_set_driver(&onboard_screen_driver);
-                if (serr == ESP_OK) serr = screen_init();
-                if (serr != ESP_OK) ESP_LOGE(TAG, "screen: %s", esp_err_to_name(serr));
-                boot_ui_begin();
-                /* Logo splash first; it holds for its configured time, then the
-                   boot log takes the panel. */
-                if (boot_splash_show() != ESP_OK)
-                    ESP_LOGE(TAG, "boot splash not shown");
-                boot_ui_stage("[SCREEN]", "panel up", true);
-            } else {
-                boot_ui_stage("[TABLE CHECK]", "expected hardware", !ctx->rescue);
-            }
+            boot_ui_stage("[TABLE CHECK]", "expected hardware", !ctx->rescue);
             break;
         }
 
@@ -235,7 +234,10 @@ static void run_state(dplbs_state_t s, dplbs_ctx_t* ctx) {
             }
             ESP_LOGI(TAG, "optional checks");
             wake_services_init();
-            boot_ui_stage("[OPTIONAL]", "lastboot written", true);
+            /* Admitted, not started. A bad package is logged. Boot does not stop.
+               Hibernate opens its names after this sequence. */
+            app_scan_installed();
+            boot_ui_stage("[OPTIONAL]", "apps admitted", true);
             break;
         }
 

@@ -6,3 +6,6 @@ CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
 
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# Device MSC is off until /fs expose. The class has to be compiled in.
+CONFIG_TINYUSB_MSC_ENABLED=y

@@ -43,7 +43,8 @@ esp_err_t wake_sleep_if_idle(void)
     esp_sleep_enable_gpio_wakeup();
     uart_set_wakeup_threshold(UART_NUM_0, 3);
     esp_sleep_enable_uart_wakeup(UART_NUM_0);
-    /* LORA_DIO1 is still the panel pin. Not armed. */
+    /* LORA_DIO1 is still the panel pin. Not armed.
+       Light sleep. Apps stay in RAM. Deep-sleep commit is not this path. */
     ESP_LOGI(TAG, "light sleep");
     esp_task_wdt_delete(NULL);
     e = esp_light_sleep_start();

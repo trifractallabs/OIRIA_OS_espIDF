@@ -1,7 +1,7 @@
 #include "hw_config.h"
 #include <string.h>
 
-static hw_config_t s_cfg = HW_CFG_PRODUCT;
+static hw_config_t s_cfg = HW_CFG_DEFAULT;
 
 typedef struct {
     const char* device;
@@ -22,9 +22,10 @@ static const hw_override_t rescue_ov[] = {
     { "usb_ser", DEV_CRIT_OPTIONAL },
 };
 
-/* Bench: bare. Flag missing, only screen is critical. */
+/* Bench: the firmware is ahead of the board. Checks still run.
+   Nothing is critical, so a missing later-board part does not refuse boot. */
 static const hw_override_t bench_ov[] = {
-    { "st7789",  DEV_CRIT_CRITICAL },
+    { "st7789",  DEV_CRIT_DEGRADED },
     { "encoder", DEV_CRIT_DEGRADED },
     { "button",  DEV_CRIT_DEGRADED },
     { "sd",      DEV_CRIT_DEGRADED },
@@ -67,11 +68,13 @@ const char* hw_config_name(hw_config_t c) {
 }
 
 hw_config_t hw_config_from_name(const char* name) {
-    if (!name) return HW_CFG_PRODUCT;
+    if (!name || !name[0]) return HW_CFG_COUNT;
     if (!strcasecmp(name, "rescue"))  return HW_CFG_RESCUE;
     if (!strcasecmp(name, "default") || !strcasecmp(name, "bench")) return HW_CFG_DEFAULT;
     if (!strcasecmp(name, "product") || !strcasecmp(name, "shipping")) return HW_CFG_PRODUCT;
-    return HW_CFG_PRODUCT;
+    /* Not a config. Callers must not apply it. A typo used to become product
+       and then refuse to boot. */
+    return HW_CFG_COUNT;
 }
 
 int hw_config_crit(hw_config_t cfg, const char* device, device_criticality_t* out) {

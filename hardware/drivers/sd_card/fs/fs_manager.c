@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include <stdio.h>
 #include <string.h>
+#include <dirent.h>
 
 static const char* TAG = "fs";
 
@@ -98,6 +99,26 @@ esp_err_t fs_scan(fs_volume_t* vol)
     return ESP_OK;
 }
 
+/* Boot mounts /sdcard before this runs. An open directory means the VFS
+   already has the volume. exFAT uses that same mount once the flag is on. */
+static int sdcard_is_open(void)
+{
+    DIR* d = opendir("/sdcard");
+    if (!d) return 0;
+    closedir(d);
+    return 1;
+}
+
+static esp_err_t record_vfs(fs_volume_t* vol, int index, const char* kind)
+{
+    vol->access[index] = FS_ACCESS_RW;
+    vol->mounted_index = index;
+    vol->vol_state = FS_VOL_MOUNTED;
+    ESP_LOGI(TAG, "%s part %d mounted at %s", kind, index, vol->mount_point);
+    res_claim("storage", RES_SD, 0);
+    return ESP_OK;
+}
+
 esp_err_t fs_mount_first(fs_volume_t* vol)
 {
     if (!vol) return ESP_ERR_INVALID_ARG;
@@ -105,18 +126,16 @@ esp_err_t fs_mount_first(fs_volume_t* vol)
     for (int i = 0; i < vol->table.count; ++i) {
         fs_type_t t = vol->table.parts[i].fs;
         if (t == FS_FAT12 || t == FS_FAT16 || t == FS_FAT32) {
-            /* Boot already mounted via esp_vfs_fat. Record it.
-               Do not claim mounted for exFAT unless the build has it. */
-            vol->access[i] = FS_ACCESS_RW;
-            vol->mounted_index = i;
-            vol->vol_state = FS_VOL_MOUNTED;
-            ESP_LOGI(TAG, "FAT part %d mounted at %s", i, vol->mount_point);
-            res_claim("storage", RES_SD, 0);
-            return ESP_OK;
+            /* Boot already mounted via esp_vfs_fat. Record it. */
+            return record_vfs(vol, i, "FAT");
         }
         if (t == FS_EXFAT) {
+            /* Same VFS mount as FAT, once FF_FS_EXFAT is 1.
+               Do not mount a second time. */
+            if (sdcard_is_open())
+                return record_vfs(vol, i, "exFAT");
             vol->access[i] = FS_ACCESS_RAW;
-            ESP_LOGW(TAG, "exFAT detected; mount requires FF_FS_EXFAT=1 rebuild");
+            ESP_LOGW(TAG, "exFAT not on the VFS. scripts/enable_exfat.py sets FF_FS_EXFAT; rebuild fatfs");
         } else if (t == FS_EXT4) {
             if (fs_lwext4_mount(vol, &vol->table.parts[i], 0) == ESP_OK) {
                 vol->access[i] = FS_ACCESS_RW;
@@ -208,6 +227,8 @@ esp_err_t fs_unmount(fs_volume_t* vol)
             ESP_LOGE(TAG, "unmount failed: %s", esp_err_to_name(err));
             return err;
         }
+        /* esp_vfs_fat_sdcard_unmount frees the card. */
+        vol->block.ctx = NULL;
     }
     vol->mounted_index = -1;
     vol->vol_state = FS_VOL_UNMOUNTED;
@@ -237,17 +258,27 @@ esp_err_t fs_poll(fs_volume_t* vol)
 
 esp_err_t fs_mount(fs_volume_t* vol, const char* target)
 {
-    if (!vol) return ESP_ERR_INVALID_ARG;
     if (!target || strcmp(target, "sd") == 0 || strcmp(target, "all") == 0) {
+        if (!vol) return ESP_ERR_INVALID_ARG;
         if (fs_poll(vol) != ESP_OK) return ESP_ERR_NOT_FOUND;
         return fs_mount_first(vol);
     }
+    if (strcmp(target, "usb") == 0)
+        return fs_usb_mount();
     ESP_LOGW(TAG, "mount %s not linked", target);
     return ESP_ERR_NOT_SUPPORTED;
 }
 
+esp_err_t fs_expose(void)
+{
+    if (!fs_usb_device_claim()) return ESP_FAIL;
+    res_release("storage", RES_SD, 0);
+    return ESP_OK;
+}
+
 esp_err_t fs_shutdown(void)
 {
+    fs_usb_quiesce(0);
     fs_lwext4_unmount();
     fs_volume_t* v = fs_get_last_volume();
     if (v) fs_unmount(v);
@@ -256,8 +287,9 @@ esp_err_t fs_shutdown(void)
 
 esp_err_t fs_eject(fs_volume_t* vol, const char* target)
 {
-    if (!vol) return ESP_ERR_INVALID_ARG;
+    if (!vol && target && strcmp(target, "usb") != 0) return ESP_ERR_INVALID_ARG;
     if (!target || strcmp(target, "sd") == 0 || strcmp(target, "all") == 0) {
+        if (!vol) return ESP_ERR_INVALID_ARG;
         fs_lwext4_unmount();
         fs_unmount(vol);
         vol->card_state = FS_CARD_REMOVED;
@@ -265,10 +297,8 @@ esp_err_t fs_eject(fs_volume_t* vol, const char* target)
         ESP_LOGI(TAG, "ejected sd");
         return ESP_OK;
     }
-    if (strcmp(target, "usb") == 0) {
-        fs_usb_device_release();
-        return ESP_OK;
-    }
+    if (strcmp(target, "usb") == 0)
+        return fs_usb_quiesce(1);
     return ESP_ERR_NOT_SUPPORTED;
 }
 

@@ -136,3 +136,9 @@ S_BOOT_REASON now:
 - SOLO: full path including screen.
 - TYRANT: same as SOLO (collective link is a later optional).
 - PUPPET: skips screen. Table check and role resolve still run.
+
+December 20, 2026, 21:40 CST
+- Boot on a bench must keep running when a later-board part is missing, and deep sleep must close apps without dropping their pools.
+- Default hw config is bench (`HW_CFG_DEFAULT`). An unknown `/bootseq setconfvar hwcfg` is rejected instead of becoming product. The device table treats NOT_FINISHED as PROBE, and only ABSENT or ERROR count as down. `probe_sd` is the mounted card. Component versions are `comp_require`. Names and the hibernate flag also go to NVS namespace `appsleep`. Pools go to `/sdcard/rpool`.
+- A typo on hwcfg used to select product and refuse the boot. A probe that has not run is not a missing chip. The periodic deep wake must not write the name list.
+

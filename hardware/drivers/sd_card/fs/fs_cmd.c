@@ -70,6 +70,9 @@ int fs_command(const char* line, char* out, size_t cap)
         while (*t == ' ') t++;
         e = fs_eject(vol, *t ? t : "sd");
         add(out, cap, &used, e == ESP_OK ? "fs: ejected\r\n" : "fs: eject failed\r\n");
+    } else if (strncasecmp(p, "expose", 6) == 0) {
+        esp_err_t e = fs_expose();
+        add(out, cap, &used, e == ESP_OK ? "fs: card on USB\r\n" : "fs: expose failed\r\n");
     } else if (strncasecmp(p, "reformat", 8) == 0) {
         const char* t = p + 8;
         fs_type_t to = FS_FAT32;
@@ -143,7 +146,7 @@ int fs_command(const char* line, char* out, size_t cap)
     } else if (strncasecmp(p, "sys", 3) == 0) {
         add(out, cap, &used, fs_sys_mounted() ? "fs: /sys mounted\r\n" : "fs: /sys absent\r\n");
     } else {
-        add(out, cap, &used, "err: /fs list|ext4|mount|eject|reformat|query|get|ntfs|sys\r\n");
+        add(out, cap, &used, "err: /fs list|ext4|mount|eject|expose|reformat|query|get|ntfs|sys\r\n");
     }
     return 1;
 }

@@ -84,6 +84,10 @@ extern int                g_device_table_count;
    On critical failure, sets *rescue_needed and does not abort. */
 esp_err_t device_table_boot(bool* rescue_needed);
 
+/* Run the probes again. Used after the panel init, which cannot
+   have succeeded at the first boot probe. */
+void device_table_reprobe(void);
+
 /* Register a device found later (phone, second chip, hotplug). */
 int device_table_add(const char* name, device_class_t class_,
                      device_criticality_t crit, device_status_t status,

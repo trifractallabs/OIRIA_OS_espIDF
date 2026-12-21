@@ -11,3 +11,8 @@ dependencies:
   espressif/esp_audio_codec: "^2.6.1"
   espressif/onewire_bus: "^1.1.1"
   espressif/usb_host_hid: "^1.2.0"
+  # 1.1.x uses the IDF 5.5 USB host library. 1.3.x wants espressif/usb >= 1.6,
+  # which the registry documents for IDF 5.5.3 and newer. This tree is 5.5.2.
+  espressif/usb_host_msc: "~1.1.4"
+  # Unregister is by partition label from 1.23. Do not float back to 1.14.
+  joltwallet/littlefs: "~1.23.4"

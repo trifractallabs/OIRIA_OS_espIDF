@@ -12,6 +12,17 @@ extern "C" {
 void boot_note_app(const char* name);
 void boot_forget_app(const char* name);
 
+/* NVS copy of the name list. Deep sleep already keeps the RTC copy.
+   Call from boot_on_wake. A periodic wake must not write the list. */
+void boot_names_load(void);
+
+/* Replace the saved names. hibernate non-zero reopens them on the next
+   normal deep boot. Zero keeps the names and does not reopen them. */
+void boot_names_commit(const char* const* names, int n, int hibernate);
+
+/* Flip the hibernate flag. Does not replace the names. */
+void boot_names_set_flag(int hibernate);
+
 /* Deep sleep that should reopen those apps on a normal wake.
    Does not sleep. The caller enters deep sleep after this. */
 void boot_mark_hibernate(void);

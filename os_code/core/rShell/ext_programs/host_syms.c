@@ -1,16 +1,14 @@
 #include "host_syms.h"
+#include "esp_elf.h"
 #include "esp_log.h"
 #include "os_code/core/com/device_table.h"
+#include <errno.h>
 #include <string.h>
 
 /*
  * Host symbols an ELF app may call.
- * Registered by component. An app resolves these by name.
- * Window, log, hardware check. Nothing else.
- *
- * Espressif: ESP_ELFSYM_EXPORT or esp_elf_register_symbol.
- * We keep the table here so the loader can hand it over.
- * See components.espressif.com/components/espressif/elf_loader
+ * elf_loader resolves these by name at relocate.
+ * oiria_attach is not in this table. It lives in the C++ loader.
  */
 static const char* TAG = "hostsym";
 
@@ -23,17 +21,22 @@ int oiria_hw_present(const char* name) {
     return e && (e->status == DEV_STATUS_PRESENT || e->status == DEV_STATUS_VIRTUAL);
 }
 
-typedef struct { const char* name; void* sym; } host_sym_t;
-
-static const host_sym_t s_syms[] = {
-    { "oiria_log",        (void*)oiria_log },
-    { "oiria_hw_present", (void*)oiria_hw_present },
-    { NULL, NULL }
+static const struct esp_elfsym s_syms[] = {
+    ESP_ELFSYM_EXPORT(oiria_log),
+    ESP_ELFSYM_EXPORT(oiria_hw_present),
+    ESP_ELFSYM_END
 };
+
+int host_syms_register(void) {
+    int r = esp_elf_register_symbol(s_syms);
+    if (r == -EEXIST) return 0;
+    if (r != 0) ESP_LOGE(TAG, "symbol register %d", r);
+    return r;
+}
 
 void* host_sym_find(const char* name) {
     if (!name) return NULL;
     for (int i = 0; s_syms[i].name; ++i)
-        if (strcmp(s_syms[i].name, name) == 0) return s_syms[i].sym;
+        if (strcmp(s_syms[i].name, name) == 0) return (void*)s_syms[i].sym;
     return NULL;
 }

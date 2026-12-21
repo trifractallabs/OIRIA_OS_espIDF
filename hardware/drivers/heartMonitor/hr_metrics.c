@@ -39,9 +39,10 @@ static uint16_t cap_from_env(void)
     uint16_t n = v_env.hrStorageBytes;
     if (n < 64) n = 64;
     if (n > HR_METRICS_NVS_SIZE) n = HR_METRICS_NVS_SIZE;
-    // Force power of two.
+    // Force power of two. Compare, do not test the shift as a bool:
+    // GCC 14 rejects `(p2 << 1) &&` as int-in-bool-context.
     uint16_t p2 = 64;
-    while ((p2 << 1) && (p2 << 1) <= n) p2 <<= 1;
+    while (p2 <= (n >> 1)) p2 <<= 1;
     return p2;
 }
 static bool     s_sd_ok;

@@ -1,6 +1,7 @@
 #include "boot_mode_select.h"
 #include "boot_kind.h"
 #include "hw_config.h"
+#include "apps_sleep.h"
 #include "hardware/wiring/wiring.h"
 #include "hardware/drivers/lcd/fb/fb_draw.h"
 #include "hardware/drivers/abstraction_layers/al_scr.h"
@@ -277,6 +278,8 @@ bool boot_serial_handle_line(const char *line, boot_role_t *out_role)
 
     if (strncasecmp(p, "shutdown", 8) == 0) {
         serial_write("shutting down\r\n");
+        /* Pools and the name list. Not light sleep, and not the periodic wake. */
+        apps_commit_deep(0);
         fs_shutdown();
         vTaskDelay(pdMS_TO_TICKS(200));
         esp_deep_sleep_start();
@@ -285,7 +288,7 @@ bool boot_serial_handle_line(const char *line, boot_role_t *out_role)
 
     if (strncasecmp(p, "hibernate", 9) == 0) {
         serial_write("hibernate: apps reopen on the next normal wake\r\n");
-        boot_mark_hibernate();
+        apps_commit_deep(1);
         fs_shutdown();
         vTaskDelay(pdMS_TO_TICKS(200));
         esp_sleep_enable_timer_wakeup(5ULL * 60ULL * 1000000ULL);
@@ -352,6 +355,10 @@ bool boot_serial_handle_line(const char *line, boot_role_t *out_role)
             p += 5;
             while (*p == ' ') p++;
             hw_config_t c = hw_config_from_name(p);
+            if (c >= HW_CFG_COUNT) {
+                serial_write("err: bad hwcfg (rescue|default|product)\r\n");
+                return false;
+            }
             hw_config_set(c);
             char buf[48];
             snprintf(buf, sizeof(buf), "ok hwcfg=%s\r\n", hw_config_name(c));
@@ -550,6 +557,9 @@ boot_role_t boot_mode_select_if_held(void)
             refreshScreen();
             serial_write("shutting down\r\n");
             vTaskDelay(pdMS_TO_TICKS(800));
+            /* Menu shutdown is before apps exist. The call only clears
+               the hibernate flag. It does not replace a saved name list. */
+            apps_commit_deep(0);
             esp_deep_sleep_start();
             break;
         case MODE_FLASH:
