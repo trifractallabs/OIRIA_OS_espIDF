@@ -4,3 +4,5 @@ dependencies.lock
 sdkconfig.old
 sdkconfig.defaults
 .cache/
+third_party/simplewebp/
+third_party/simplewebp/
