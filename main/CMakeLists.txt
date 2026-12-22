@@ -157,6 +157,7 @@ idf_component_register(
         "../os_code/core/window_env/wenv_bg_presets.cpp"
         "../os_code/core/window_env/AnimWorld.cpp"
         "../os_code/core/rShell/rshell_appFramework.cpp"
+        "../os_code/core/rShell/ext_programs/oiria_abi.cpp"
         "../os_code/core/rShell/rshell_appmanager.cpp"
         "../os_code/core/rShell/ext_programs/rshell_elif_link.cpp"
         "../os_code/core/rs_vm/vm/rs_vm.cpp"

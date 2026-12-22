@@ -175,9 +175,10 @@ void Canvas::Draw() {
 
                 case SHAPE_TEXT:
                     if (shape->data) {
-                        // Wraps at the shape's width and stops at its
-                        // height (the width was passed before but not used).
-                        fb_text_style_t st = fb_text_style(ui_font(UI_FONT_8), shape->color);
+                        fontdata face = (m_parentWindow && m_parentWindow->app_font_set)
+                            ? m_parentWindow->app_font
+                            : ui_font(UI_FONT_8);
+                        fb_text_style_t st = fb_text_style(face, shape->color);
                         st.draw_bg = true;
                         st.bg_color = 0x0000;
                         const char* txt = (const char*)shape->data;

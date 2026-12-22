@@ -1,4 +1,5 @@
 #include "os_code/core/rShell/rshell_appmanager.hpp"
+#include "os_code/core/rShell/ext_programs/oiria_abi.h"
 #include "esp_log.h"
 #include <cstdio>
 #include <cstring>
@@ -100,7 +101,9 @@ static void resume_from_wake(const char* name, wake_reason_t reason)
     appManager& am = appManager::instance();
     if (auto app = am.get_app_by_name(name)) {
         app->resume();
+        oiria_caller_push(app.get());
         app->on_wake((int)reason);
+        oiria_caller_pop();
         ESP_LOGI(TAG, "resumed '%s' for %d", name, (int)reason);
     } else {
         ESP_LOGI(TAG, "wake %d for '%s', not running", (int)reason, name);
@@ -406,7 +409,10 @@ void appManager::force_kill_app(const std::string& name) {
 
 void appManager::draw_all() {
     for (auto& app : apps) {
-        if (app) app->on_draw();
+        if (!app) continue;
+        oiria_caller_push(app.get());
+        app->on_draw();
+        oiria_caller_pop();
     }
 }
 
@@ -545,9 +551,20 @@ std::shared_ptr<AppBase> appManager::get_hot_focus() const
 }
 
 void appManager::route_input_to_focused(const InputEvent& ev) {
-    if (focused_app) {
-        focused_app->receive_event_input(&ev);
+    if (!focused_app) return;
+    /* Firmware apps keep receiving. A package must declare TAKES_INPUT. */
+    if (focused_app->is_package() &&
+        !focused_app->has_capability(AppCapability::TAKES_INPUT))
+        return;
+    oiria_caller_push(focused_app.get());
+    if (focused_app->is_package()) {
+        oiria_input_note(focused_app.get(), ev.key,
+                         static_cast<uint8_t>(ev.action),
+                         static_cast<uint8_t>(ev.source_device_type),
+                         ev.delta, 0, 0);
     }
+    focused_app->receive_event_input(&ev);
+    oiria_caller_pop();
 }
 
 void appManager::close_current_and_open(std::string name) {

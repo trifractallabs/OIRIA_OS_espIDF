@@ -43,7 +43,11 @@ enum class AppCapability : uint32_t {
     ST_PF_CAPABLE       = 1 << 14,
     ST_PREF_RT_IPC      = 1 << 15,
     TOPLETHOS_HOST = 1 << 16,
-    TOPLETHOS_CLIENT = 1 << 17
+    TOPLETHOS_CLIENT = 1 << 17,
+    /* A package must set these. A firmware app still receives input. */
+    TAKES_INPUT         = 1 << 18,
+    SENDS_INPUT         = 1 << 19,
+    USES_SENSOR         = 1 << 20
 };
 
 inline AppCapability operator|(AppCapability a, AppCapability b) {
@@ -60,6 +64,8 @@ struct ApplicationConfig {
     UBaseType_t priority = 5;
     const char* name = "appname";
     int tick_rate_hz = 10;
+    /* Set by the loader. Firmware apps stay false. */
+    bool from_package = false;
 };
 
 struct AppManifest {
@@ -109,6 +115,7 @@ public:
 
     bool has_capability(AppCapability cap) const;
     bool require_capability(AppCapability cap, const char* what) const;
+    bool is_package() const { return package_; }
 
     bool request_gpio_access(const char* why = nullptr) const;
     /* Capability plus the resource table. A pin held by another app is refused. */
@@ -154,5 +161,6 @@ private:
 
     std::string name_storage_;
     bool self_stop_ = false;
+    bool package_ = false;
     std::atomic<bool> parked_{false};
 };

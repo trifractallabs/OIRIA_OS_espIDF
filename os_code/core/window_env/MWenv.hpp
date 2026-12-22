@@ -211,6 +211,8 @@ public:
     uint16_t logicalW = 0;
     uint16_t logicalH = 0;
     fontdata w_font_info;          // fallback is ui_font(UI_FONT_8)
+    fontdata app_font{};           // set by oiria_win_font
+    int      app_font_set = 0;
     ui_style_t style;              // real colors, host order
     ui_widget_t* root = nullptr;   // optional widget tree; drawn after text
 

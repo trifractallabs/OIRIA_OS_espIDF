@@ -35,6 +35,7 @@ extern "C" int oiria_attach(void* create_fn)
     cfg.stack_size_bytes = 8192;
     cfg.priority = 5;
     cfg.tick_rate_hz = 10;
+    cfg.from_package = true;
     /* The package's bits, including zero. The ELF does not choose them. */
     cfg.capabilities = s_offer.caps;
     s_offer.app = factory(cfg);

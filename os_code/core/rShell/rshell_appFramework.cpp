@@ -1,5 +1,6 @@
 #include "os_code/core/rShell/rshell_appFramework.hpp"
 #include "os_code/core/rShell/rshell_appmanager.hpp"
+#include "os_code/core/rShell/ext_programs/oiria_abi.h"
 #include "esp_task_wdt.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -12,7 +13,8 @@ static const char* TAG = "AppFramework";
 AppBase::AppBase(const ApplicationConfig& cfg)
     : cfg_(cfg),
       name_storage_(cfg.name ? cfg.name : "app"),
-      appTickRateHZ(cfg.tick_rate_hz)
+      appTickRateHZ(cfg.tick_rate_hz),
+      package_(cfg.from_package)
 {
     // Own the bytes. Callers often pass manifest.name.c_str().
     cfg_.name = name_storage_.c_str();
@@ -47,8 +49,10 @@ void AppBase::start_task() {
     } else {
         ESP_LOGI(TAG, "Task created for app %s", get_app_name());
         esp_task_wdt_add(task_handle_);
+        oiria_caller_push(this);
         on_start();
         on_draw();
+        oiria_caller_pop();
         WindowManager::getInstance().UpdateAll(true, true, false, false);
     }
 }
@@ -220,6 +224,7 @@ void AppBase::task_func(void* arg) {
     }
 
     ESP_LOGI(TAG, "Task running for app %s", self->get_app_name());
+    oiria_caller_push(self);
 
     uint32_t tick_period_ms = 1000 / (self->appTickRateHZ > 0 ? self->appTickRateHZ : 1);
     if (tick_period_ms == 0) tick_period_ms = 10;
@@ -240,6 +245,7 @@ void AppBase::task_func(void* arg) {
     }
 
     ESP_LOGI(TAG, "Task stopping for app %s", self->get_app_name());
+    oiria_caller_pop();
     if (self->self_stop_) {
         self->exit_from_self();
         return;

@@ -1,4 +1,5 @@
 #include "host_syms.h"
+#include "oiria_abi.h"
 #include "esp_elf.h"
 #include "esp_log.h"
 #include "os_code/core/com/device_table.h"
@@ -22,8 +23,9 @@ int oiria_hw_present(const char* name) {
 }
 
 static const struct esp_elfsym s_syms[] = {
-    ESP_ELFSYM_EXPORT(oiria_log),
-    ESP_ELFSYM_EXPORT(oiria_hw_present),
+#define OIRIA_SYM(name) ESP_ELFSYM_EXPORT(name),
+#include "oiria_syms.inc"
+#undef OIRIA_SYM
     ESP_ELFSYM_END
 };
 
