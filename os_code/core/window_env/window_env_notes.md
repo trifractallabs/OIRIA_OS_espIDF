@@ -241,3 +241,9 @@ Changes:
 
 Verification: blitmap host test, 5210 checks, 0 failures. Not built with ESP-IDF. Not run on hardware.
 
+December 21, 2026, 19:10 CST
+-overall goal: canvas shapes a package adds are actually drawn, and their bytes have one owner
+-what specific changes you performed in this update: `SHAPE_LINE` with data uses the four window-local endpoints. Without data it still draws the box diagonal. `SHAPE_TRIANGLE` draws the six endpoints. `SHAPE_NGON` switches on `fb_ngon_data_t`: regular calls `fb_ngon`, points fill with a triangle fan from the first point. That fan is correct for a convex outline. `ClearShapes`, `RemoveShape`, and `~Canvas` free every `shape->data`. An unknown shape type logs once, because Draw runs every frame.
+-why: triangle and ngon were in the enum and drew nothing. The host was going to keep a second table of the same pointers. msvg stored floats with no count, so the draw could not tell them from a side count. Not run on the chip.
+
+

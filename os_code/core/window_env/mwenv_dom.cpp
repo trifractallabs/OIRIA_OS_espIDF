@@ -215,6 +215,7 @@ int mwdom_reader_toolbar(DomReader* r, DomToolbar* out) {
 
 #include "msvg.h"
 #include "Canvas.hpp"
+#include <stdlib.h>
 
 int mwdom_shape_from_msvg(void* canvas, const uint8_t* msvg, size_t len,
                           int16_t x, int16_t y, uint16_t color, uint8_t layer)
@@ -223,8 +224,8 @@ int mwdom_shape_from_msvg(void* canvas, const uint8_t* msvg, size_t len,
     msvg_doc_t doc;
     if (msvg_load(msvg, len, &doc) != 0) return -1;
 
-    msvg_pt_t pts[64];
-    int n = msvg_to_points(&doc, pts, 64);
+    msvg_pt_t pts[FB_NGON_POINTS_MAX];
+    int n = msvg_to_points(&doc, pts, FB_NGON_POINTS_MAX);
     msvg_free(&doc);
     if (n < 3) return -1;
 
@@ -239,14 +240,24 @@ int mwdom_shape_from_msvg(void* canvas, const uint8_t* msvg, size_t len,
     s_bounds_16u b = { (int16_t)(x + minx), (int16_t)(y + miny),
                        (uint16_t)(maxx - minx), (uint16_t)(maxy - miny) };
 
+    /* Same layout Canvas draws: kind, count, then window-local x,y ints. */
+    int* rec = (int*)malloc(sizeof(int) * (size_t)(2 + n * 2));
+    if (!rec) return -1;
+    rec[0] = FB_NGON_POINTS;
+    rec[1] = n;
+    for (int i = 0; i < n; ++i) {
+        float vx = pts[i].x;
+        float vy = pts[i].y;
+        rec[2 + i * 2]     = (int)(vx >= 0.f ? vx + 0.5f : vx - 0.5f) + x;
+        rec[2 + i * 2 + 1] = (int)(vy >= 0.f ? vy + 0.5f : vy - 0.5f) + y;
+    }
+
     Canvas* c = static_cast<Canvas*>(canvas);
     fb_shape_t* s = c->AddShape(SHAPE_NGON, b, color, layer);
-    if (!s) return -1;
-
-    /* Store the point list in shape->data. Canvas owns it. */
-    msvg_pt_t* copy = (msvg_pt_t*)malloc(n * sizeof(msvg_pt_t));
-    if (!copy) return -1;
-    memcpy(copy, pts, n * sizeof(msvg_pt_t));
-    s->data = copy;
+    if (!s) {
+        free(rec);
+        return -1;
+    }
+    s->data = rec;
     return 0;
 }

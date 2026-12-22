@@ -1,5 +1,5 @@
 #include "os_code/core/rShell/rshell_appmanager.hpp"
-#include "os_code/core/rShell/ext_programs/oiria_abi.h"
+#include "os_code/core/rShell/ext_programs/host/oiria_host.hpp"
 #include "esp_log.h"
 #include <cstdio>
 #include <cstring>
@@ -557,12 +557,8 @@ void appManager::route_input_to_focused(const InputEvent& ev) {
         !focused_app->has_capability(AppCapability::TAKES_INPUT))
         return;
     oiria_caller_push(focused_app.get());
-    if (focused_app->is_package()) {
-        oiria_input_note(focused_app.get(), ev.key,
-                         static_cast<uint8_t>(ev.action),
-                         static_cast<uint8_t>(ev.source_device_type),
-                         ev.delta, 0, 0);
-    }
+    if (focused_app->is_package())
+        oiria::input_note(focused_app.get(), ev);
     focused_app->receive_event_input(&ev);
     oiria_caller_pop();
 }

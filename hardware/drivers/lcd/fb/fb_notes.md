@@ -207,3 +207,9 @@ Not done, on purpose:
 - Bound periods that are multiples of 1000 ms align to the caller clock. The RTC second is a TODO in text_node.h.
 
 Verification: test_fb_block.c and test_fb_oml.cpp pass under ASan/UBSan (commands in the file headers). desktop/oml.sh compiled a sample. Not built with ESP-IDF. Not run on hardware.
+
+December 21, 2026, 19:10 CST
+-overall goal: SHAPE_NGON data has one layout both writers can use
+-what specific changes you performed in this update: `fb_ngon_data_t` is the first int. `FB_NGON_REGULAR` then the side count. `FB_NGON_POINTS` then the count and window-local x,y ints. `FB_NGON_POINTS_MAX` is 64, the same cap `msvg_to_points` is called with. The canvas frees `shape->data`.
+-why: a side count and a float point blob cannot share one pointer. A regular polygon still draws with `fb_ngon`. A point list is the msvg flatten. Not run on the chip.
+

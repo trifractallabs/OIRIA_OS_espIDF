@@ -14,6 +14,75 @@
 
 static const char* TAG = "Canvas";
 
+/* Once per type. Draw runs every frame, so a log on each shape floods the UART. */
+static void log_shape_once(unsigned t)
+{
+    static uint32_t logged;
+    if (t < 32) {
+        uint32_t bit = 1u << t;
+        if (logged & bit) return;
+        logged |= bit;
+    }
+    ESP_LOGW(TAG, "shape type %u not drawn", t);
+}
+
+/* SHAPE_NGON data is fb_ngon_data_t, then the payload. Not a second geometry type. */
+static void log_ngon_once(const char* msg, int n)
+{
+    static int logged;
+    if (logged) return;
+    logged = 1;
+    ESP_LOGW(TAG, "%s %d", msg, n);
+}
+
+static void draw_ngon_regular(const fb_shape_t* shape, const s_bounds_16u& screen, int sides)
+{
+    int radius = screen.w / 2;
+    if (sides < 3 || sides > 255) {
+        log_ngon_once("ngon sides", sides);
+        return;
+    }
+    fb_ngon(screen.x + radius, screen.y + radius,
+            radius, (uint8_t)sides, plain, shape->color, shape->color);
+}
+
+static void draw_ngon_points(Window* w, const fb_shape_t* shape, const int* p)
+{
+    int n = p[1];
+    int x0, y0, xp, yp;
+    if (n < 3 || n > FB_NGON_POINTS_MAX) {
+        log_ngon_once("ngon points", n);
+        return;
+    }
+    w->LocalToScreen(p[2], p[3], x0, y0);
+    w->LocalToScreen(p[4], p[5], xp, yp);
+    for (int i = 2; i < n; ++i) {
+        int xn, yn;
+        w->LocalToScreen(p[2 + i * 2], p[2 + i * 2 + 1], xn, yn);
+        fb_triangle(x0, y0, xp, yp, xn, yn, plain, shape->color, shape->color);
+        xp = xn;
+        yp = yn;
+    }
+}
+
+static void draw_ngon(Window* w, const fb_shape_t* shape, const s_bounds_16u& screen)
+{
+    const int* p;
+    if (!w || !shape || !shape->data) return;
+    p = (const int*)shape->data;
+    switch (p[0]) {
+    case FB_NGON_REGULAR:
+        draw_ngon_regular(shape, screen, p[1]);
+        break;
+    case FB_NGON_POINTS:
+        draw_ngon_points(w, shape, p);
+        break;
+    default:
+        log_ngon_once("ngon data", p[0]);
+        break;
+    }
+}
+
 /* Slider value/max, or a field's line. Owned by the canvas. */
 struct CanvasCtrl {
     int16_t value;
@@ -77,11 +146,8 @@ Canvas::Canvas(const CanvasCfg& cfg)
 Canvas::~Canvas() {
     if (m_shapeBuffer && m_shapeBuffer->shapes) {
         for (uint16_t i = 0; i < m_shapeBuffer->count; i++) {
-            fb_shape_t* s = &m_shapeBuffer->shapes[i];
-            if (s->type == SHAPE_SLIDER || s->type == SHAPE_FIELD) {
-                free(s->data);
-                s->data = nullptr;
-            }
+            free(m_shapeBuffer->shapes[i].data);
+            m_shapeBuffer->shapes[i].data = nullptr;
         }
     }
     if (m_shapeBuffer) {
@@ -151,10 +217,18 @@ void Canvas::Draw() {
                     break;
 
                 case SHAPE_LINE:
-                    fb_line(screenBounds.x, screenBounds.y,
-                            screenBounds.x + screenBounds.w,
-                            screenBounds.y + screenBounds.h,
-                            shape->color);
+                    if (shape->data) {
+                        const int* p = (const int*)shape->data;
+                        int x0, y0, x1, y1;
+                        m_parentWindow->LocalToScreen(p[0], p[1], x0, y0);
+                        m_parentWindow->LocalToScreen(p[2], p[3], x1, y1);
+                        fb_line(x0, y0, x1, y1, shape->color);
+                    } else {
+                        fb_line(screenBounds.x, screenBounds.y,
+                                screenBounds.x + screenBounds.w,
+                                screenBounds.y + screenBounds.h,
+                                shape->color);
+                    }
                     break;
 
                 case SHAPE_CIRCLE: {
@@ -164,6 +238,21 @@ void Canvas::Draw() {
                               radius, plain, shape->color, shape->color);
                     break;
                 }
+
+                case SHAPE_TRIANGLE:
+                    if (shape->data) {
+                        const int* p = (const int*)shape->data;
+                        int x0, y0, x1, y1, x2, y2;
+                        m_parentWindow->LocalToScreen(p[0], p[1], x0, y0);
+                        m_parentWindow->LocalToScreen(p[2], p[3], x1, y1);
+                        m_parentWindow->LocalToScreen(p[4], p[5], x2, y2);
+                        fb_triangle(x0, y0, x1, y1, x2, y2, plain, shape->color, shape->color);
+                    }
+                    break;
+
+                case SHAPE_NGON:
+                    draw_ngon(m_parentWindow, shape, screenBounds);
+                    break;
 
                 case SHAPE_BITMAP:
                     if (shape->data) {
@@ -210,6 +299,7 @@ void Canvas::Draw() {
                 }
 
                 default:
+                    log_shape_once((unsigned)shape->type);
                     break;
             }
         }
@@ -287,18 +377,26 @@ fb_shape_t* Canvas::AddShape(fb_shape_type type, s_bounds_16u bounds,
 }
 
 void Canvas::RemoveShape(uint16_t index) {
-    if (!m_shapeBuffer || index >= m_shapeBuffer->count) return;
+    if (!m_shapeBuffer || !m_shapeBuffer->shapes || index >= m_shapeBuffer->count) return;
 
-    for (uint16_t i = index; i < m_shapeBuffer->count - 1; i++) {
+    free(m_shapeBuffer->shapes[index].data);
+    m_shapeBuffer->shapes[index].data = nullptr;
+    for (uint16_t i = index; i + 1 < m_shapeBuffer->count; i++) {
         m_shapeBuffer->shapes[i] = m_shapeBuffer->shapes[i + 1];
     }
-
+    m_shapeBuffer->shapes[m_shapeBuffer->count - 1].data = nullptr;
     m_shapeBuffer->count--;
     m_dirty = true;
 }
 
 void Canvas::ClearShapes() {
     if (!m_shapeBuffer) return;
+    if (m_shapeBuffer->shapes) {
+        for (uint16_t i = 0; i < m_shapeBuffer->count; i++) {
+            free(m_shapeBuffer->shapes[i].data);
+            m_shapeBuffer->shapes[i].data = nullptr;
+        }
+    }
     m_shapeBuffer->count = 0;
     for (int i = 0; i < FB_MAX_LAYERS; i++) {
         m_shapeBuffer->layer_counts[i]  = 0;

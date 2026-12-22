@@ -221,6 +221,7 @@ int mwdom_pack_window(DomWriter* w, uint8_t index, const Window& win,
 #endif // __cplusplus
 
 /* Turn an msvg blob into a SHAPE_NGON on the canvas.
-   Points are stored in shape->data. Returns 0 on success. */
+   shape->data is FB_NGON_POINTS, the count, then window-local x,y ints.
+   Returns 0 on success. */
 int mwdom_shape_from_msvg(void* canvas, const uint8_t* msvg, size_t len,
                           int16_t x, int16_t y, uint16_t color, uint8_t layer);

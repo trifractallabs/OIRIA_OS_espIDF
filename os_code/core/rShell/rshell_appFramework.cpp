@@ -23,6 +23,7 @@ AppBase::AppBase(const ApplicationConfig& cfg)
 
 AppBase::~AppBase() {
     stop_task();
+    oiria_host_release(this);
 }
 
 void AppBase::start_task() {

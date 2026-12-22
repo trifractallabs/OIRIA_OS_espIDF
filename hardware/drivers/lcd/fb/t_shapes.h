@@ -20,12 +20,23 @@ typedef enum {
     SHAPE_LINE,
     SHAPE_CIRCLE,
     SHAPE_TRIANGLE,
-    SHAPE_NGON,
+    SHAPE_NGON,     // data: fb_ngon_data_t, then the payload. See that enum.
     SHAPE_BITMAP,
     SHAPE_TEXT,
     SHAPE_SLIDER,   // data is a canvas control: value and max
     SHAPE_FIELD     // data is a canvas control: a short line and a caret
 } fb_shape_type;
+
+/* First int in SHAPE_NGON data.
+   REGULAR: the next int is the side count. The bounds are the square.
+   The draw calls fb_ngon.
+   POINTS: the next int is the count, then that many window-local x,y pairs.
+   The draw fills with a triangle fan from the first point. That fill is
+   correct for a convex outline. */
+typedef enum {
+    FB_NGON_REGULAR = 1,
+    FB_NGON_POINTS  = 2
+} fb_ngon_data_t;
 
 //====================
 // Bounds incl in types,moved from here because it's universal
@@ -46,6 +57,7 @@ typedef struct __attribute__((packed)) {
     bool     shown;
 
     // Pointer to extra data (bitmap pixels, text, vertices, etc.)
+    // The canvas frees this in ClearShapes, RemoveShape, and ~Canvas.
     void*    data;
 
 } fb_shape_t;
@@ -59,6 +71,11 @@ typedef struct __attribute__((packed)) {
 
 #ifndef FB_MAX_LAYERS
 #define FB_MAX_LAYERS 8
+#endif
+
+/* msvg_to_points is called with this many slots. The shape stores the same cap. */
+#ifndef FB_NGON_POINTS_MAX
+#define FB_NGON_POINTS_MAX 64
 #endif
 
 //====================
