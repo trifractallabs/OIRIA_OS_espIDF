@@ -458,10 +458,13 @@ static void bootloader_final_app() {
 
     Register_appTable();
 
+    extern void register_menu();
+    register_menu();
+
     if (boot_runs_apps_locally(role)) {
-        // The applications are out of the build (os_code/applications/_deprecated),
-        // so there is nothing to open here until the OS rework adds a first app.
-        ESP_LOGI(TAG, "no applications registered; nothing to launch");
+        /* The list is the registry. Packages were admitted during dplbs. */
+        if (!manager.open_app("MenuApp"))
+            ESP_LOGE(TAG, "menu did not start");
     } else {
         ESP_LOGI(TAG, "tyrant: waiting for puppet DOM (no local app)");
     }

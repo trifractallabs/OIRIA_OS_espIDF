@@ -13,6 +13,7 @@
 #include "os_code/core/com/res_table.h"
 #include "os_code/core/com/wake_sub.h"
 #include "os_code/core/com/boot_kind.h"
+#include "os_code/core/rShell/ext_programs/app_loader.h"
 #include "apps_sleep.h"
 #include <sys/stat.h>
 #include <errno.h>
@@ -239,7 +240,17 @@ OpenAppResult appManager::open_app(const std::string& name) {
 
     // Initialize and start
     app->init();
-    app->start_task();
+    if (!app->start_task()) {
+        bool pkg = app->is_package();
+        ESP_LOGE(TAG, "%s did not start", name.c_str());
+        drop_pipes_for(app.get());
+        res_release_app(name.c_str());
+        /* Drop our reference first. Unload then stops the task and
+           unmaps the ELF before the last AppBase destructor. */
+        app.reset();
+        if (pkg) app_elf_unload(name.c_str());
+        return {AppOpStatus::CreateFailed, nullptr};
+    }
     restore_pools(app);
     /* Built-in apps open their own window. A package that did not gets one. */
     if (!manifest.is_system_app) proof_window(app, name.c_str());
@@ -258,8 +269,39 @@ OpenAppResult appManager::open_app(const std::string& name) {
 // Cleanup
 // =======================================================
 
+void appManager::drop_pipes_for(AppBase* app)
+{
+    if (!app) return;
+    for (auto it = active_pipes.begin(); it != active_pipes.end(); ) {
+        RshellPipe* pipe = it->get();
+        bool hit = false;
+        if (pipe && pipe->source_app == app) hit = true;
+        if (pipe && !hit) {
+            for (const auto& t : pipe->targets) {
+                if (t.type == PipeTarget::Type::APP && t.app == app) {
+                    hit = true;
+                    break;
+                }
+            }
+        }
+        if (!hit) {
+            ++it;
+            continue;
+        }
+        DataStreamerPump::unregister_pipe(pipe);
+        if (pipe->source_app && pipe->source_app->get_app_name()) {
+            res_release(pipe->source_app->get_app_name(), RES_PIPE,
+                        (int)(uintptr_t)pipe);
+        }
+        it = active_pipes.erase(it);
+    }
+}
+
 void appManager::cleanup_old_app(std::shared_ptr<AppBase> old_app) {
     if (!old_app) return;
+
+    /* The pipe holds a raw AppBase*. Drop it before this object goes. */
+    drop_pipes_for(old_app.get());
 
     // Remove from apps vector
     auto it = std::find(apps.begin(), apps.end(), old_app);
@@ -287,18 +329,22 @@ void appManager::cleanup_old_app(std::shared_ptr<AppBase> old_app) {
 
 void appManager::DestroyAllApps() {
     unfocus();
+    for (auto& pipe : active_pipes) {
+        if (!pipe) continue;
+        DataStreamerPump::unregister_pipe(pipe.get());
+        if (pipe->source_app && pipe->source_app->get_app_name()) {
+            res_release(pipe->source_app->get_app_name(), RES_PIPE,
+                        (int)(uintptr_t)pipe.get());
+        }
+    }
+    active_pipes.clear();
     for (auto& app : apps) {
-        if (app) app->force_close();
+        if (!app) continue;
+        res_release_app(app->get_app_name());
+        app->force_close();
     }
     apps.clear();
     running_apps.clear();
-
-    // Unregister from the pump before the unique_ptrs go away,
-    // otherwise the pump's raw-pointer vector dangles.
-    for (auto& pipe : active_pipes) {
-        if (pipe) DataStreamerPump::unregister_pipe(pipe.get());
-    }
-    active_pipes.clear();
     ESP_LOGI(TAG, "All apps destroyed");
 }
 

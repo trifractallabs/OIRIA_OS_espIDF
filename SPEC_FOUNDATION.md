@@ -88,7 +88,7 @@ Boot on a bare board reaches the menu or the serial prompt. A missing sensor is 
 - FAT, exFAT, LittleFS, and ext4 all need to partition, read, and write.
 - USB waits. The connector can be host or device. The firmware later picks host, device, or charge-only.
 
-Today: menu entry "Load test_app" with a hardcoded name. `rshell_elif_link` can load an ELF from a path. No picker. No install directory. A bad ELF can take the device down.
+The menu lists registered apps. Those names are the packages admitted from `/sdcard/apps` and any firmware app that registered. A failed start stays on the menu. Not run on the chip from this tree.
 
 Spec, superseded by the decisions above where they disagree. The package is an ORP file, not a separate `app.json`. The checks below still apply.
 
@@ -164,8 +164,4 @@ You copy `app.elf` and `app.json` to `/sdcard/apps/<name>/`, pick it on the devi
 
 ## Next: the loader around the existing ELF call
 
-Wake subscribe, the resource table, and performance mode are in. Light sleep itself is still not entered by an idle policy.
-
-- Scan `/sdcard/apps/<name>/`, read `app.json`, call the existing loader.
-- A bad file unloads and returns to the menu.
-- Capabilities in `app.json` are checked against the resource table before start.
+The menu is the picker. It draws the registry. A bad file is not admitted. A start that throws unloads and leaves the menu up. Light sleep is the idle path in `MASTER_TODO.md`. Not run on the chip from this tree.

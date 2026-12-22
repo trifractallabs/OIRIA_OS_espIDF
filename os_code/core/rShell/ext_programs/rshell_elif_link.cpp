@@ -5,6 +5,7 @@
 #include "os_code/core/rShell/ext_programs/elf_imports.h"
 #include "os_code/core/rShell/ext_programs/orp.h"
 #include "os_code/core/rShell/ext_programs/host/oiria_host.hpp"
+#include "os_code/applications/menu/menu_app.hpp"
 #include "os_code/middle_layer/input/input_handler.hpp"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
@@ -369,8 +370,17 @@ extern "C" esp_err_t app_elf_open(const char* name)
     OpenAppResult opened;
     if (!name || !name[0]) return ESP_ERR_INVALID_ARG;
     opened = appManager::instance().open_app(name);
-    if (opened.status != AppOpStatus::Ok || !opened.app) return ESP_FAIL;
+    if (opened.status != AppOpStatus::Ok || !opened.app) {
+        menu_fail("did not start");
+        return ESP_FAIL;
+    }
     return ESP_OK;
+}
+
+extern "C" void app_elf_unload(const char* name)
+{
+    if (!name || !name[0]) return;
+    RshellElifLoader::instance().unload_app(name);
 }
 
 static void copy_arg(char* dst, size_t cap, const char* src)

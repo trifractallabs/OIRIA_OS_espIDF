@@ -1,3 +1,8 @@
+December 22, 2026, 12:05 CST
+-overall goal: a failed open comes back to the menu
+-what specific changes you performed in this update: `app_elf_open` calls `menu_fail` when `open_app` does not return a running app. `app_elf_unload` is the C call `open_app` uses after a start failure. The header is `extern "C"` so the app manager can call it.
+-why: the scan already refused a bad file. The open path had no on-screen line, and the menu was not in the build.
+
 December 21, 2026, 17:48 CST
 - The loader is the door that matters. USB host starts from software. The extra card formats are ordinary mounts.
 - `/app list` prints the names already admitted. `/app open <name>` opens one. `/app load <path>` checks that file and opens it. Boot scan still admits and does not open. The menu still does not draw the directory.

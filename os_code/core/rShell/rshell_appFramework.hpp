@@ -90,7 +90,8 @@ public:
     virtual ~AppBase();
 
     void init();
-    void start_task();
+    /* False if the task was not created, or on_start threw. The app is not running. */
+    bool start_task();
     void stop_task();
     void force_close();
 

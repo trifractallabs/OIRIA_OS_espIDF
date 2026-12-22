@@ -7,6 +7,10 @@
  */
 #include "esp_err.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 esp_err_t app_load_orp(const char* path);
 
 /* Walk /sdcard/apps. A bad package is logged. The rest are still admitted. */
@@ -17,3 +21,10 @@ int apps_manager_ready(void);
 
 /* /app list | /app open <name> | /app load <path> */
 int app_command(const char* line, char* out, size_t cap);
+
+/* Drop a prepared package. Safe if the name was never loaded. */
+void app_elf_unload(const char* name);
+
+#ifdef __cplusplus
+}
+#endif

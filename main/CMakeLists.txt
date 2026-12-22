@@ -78,6 +78,7 @@ idf_component_register(
         "../hardware/drivers/heartMonitor/hr_live.c"
         "../hardware/drivers/heartMonitor/hr_profile.c"
         "../os_code/applications/discord/discord_rpc.cpp"
+        "../os_code/applications/menu/menu_app.cpp"
         "../hardware/drivers/lcd/fonts/font_basic_types.c"
         "../hardware/drivers/abstraction_layers/al_scr.c"
         "../hardware/drivers/lcd/fb/fb_core.c"
@@ -203,9 +204,9 @@ idf_component_register(
         "../os_code/core/notification_sys/rs_notif_dispatcher.c"
         "../Fboot/bootfunctions.cpp"
         "../sss/shared_state.c"
-        # Applications (watch, menu, games, browser, ...) are out of the build:
+        # Applications other than the menu are out of the build:
         # os_code/applications/_deprecated/README.md. discord_rpc.cpp above is a
-        # service the boot code calls, so it stays.
+        # service the boot code calls. menu_app.cpp is the launcher.
         "../code_stuff/signal_gen/siggen_wavetable.cpp"
         "../code_stuff/signal_gen/siggen_ledc.cpp"
         "../code_stuff/signal_gen/siggen_i2s_pdm.cpp"

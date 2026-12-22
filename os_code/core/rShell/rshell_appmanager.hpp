@@ -164,6 +164,9 @@ private:
     ~appManager();
 
     void cleanup_old_app(std::shared_ptr<AppBase> old_app);
+    /* Unregister and delete pipes that name this app, then release the row.
+       The app object is still alive. */
+    void drop_pipes_for(AppBase* app);
     std::shared_ptr<AppBase> get_app(const std::string& name);
 
     TaskHandle_t manager_task_ = nullptr;

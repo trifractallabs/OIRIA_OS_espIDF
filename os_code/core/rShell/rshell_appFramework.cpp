@@ -7,6 +7,7 @@
 #include "os_code/core/window_env/MWenv.hpp"
 #include "os_code/core/com/res_table.h"
 #include "os_code/core/com/wake_sub.h"
+#include <exception>
 
 static const char* TAG = "AppFramework";
 
@@ -26,10 +27,10 @@ AppBase::~AppBase() {
     oiria_host_release(this);
 }
 
-void AppBase::start_task() {
+bool AppBase::start_task() {
     if (task_handle_ != nullptr) {
         ESP_LOGW(TAG, "App %s already has a task", get_app_name());
-        return;
+        return true;
     }
     /* force_close leaves this set. A later open of the same object has to run. */
     should_stop_ = false;
@@ -47,15 +48,26 @@ void AppBase::start_task() {
     if (result != pdPASS) {
         ESP_LOGE(TAG, "Failed to create task for app %s", get_app_name());
         task_handle_ = nullptr;
-    } else {
-        ESP_LOGI(TAG, "Task created for app %s", get_app_name());
-        esp_task_wdt_add(task_handle_);
-        oiria_caller_push(this);
+        return false;
+    }
+    ESP_LOGI(TAG, "Task created for app %s", get_app_name());
+    esp_task_wdt_add(task_handle_);
+    oiria_caller_push(this);
+    try {
         on_start();
         on_draw();
+    } catch (const std::exception& ex) {
         oiria_caller_pop();
-        WindowManager::getInstance().UpdateAll(true, true, false, false);
+        ESP_LOGE(TAG, "%s on_start: %s", get_app_name(), ex.what());
+        return false;
+    } catch (...) {
+        oiria_caller_pop();
+        ESP_LOGE(TAG, "%s on_start failed", get_app_name());
+        return false;
     }
+    oiria_caller_pop();
+    WindowManager::getInstance().UpdateAll(true, true, false, false);
+    return true;
 }
 
 void AppBase::exit_from_self() {

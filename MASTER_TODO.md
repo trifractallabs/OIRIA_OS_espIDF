@@ -39,9 +39,9 @@ Those open items are the old prerequisite list. The order is:
 
 ### Apps
 
-- [ ] Loader: scan `/sdcard/apps` (`<name>.orp`, `<name>/<name>.orp`, or `<name>/app.orp`). Checks hardware bits and component versions, then `elf_loader` relocates the image. An undefined symbol that is not in `oiria_syms.inc` (or `oiria_attach`) is refused before relocate. The ELF entry calls `oiria_attach_app` with `oiria_app_ops`. `desktop/orp_build.sh` compiles one C file with the ESP32-S3 gcc and packs it. `apps/hello/hello.c` is the sample. The firmware side is `namespace oiria` in `ext_programs/host/` (window, canvas, images, input, sensors, files, GPIO, wake, wireless). A capability it did not set is refused. Scan admits and does not open. `app_load_orp`, `/app open`, and a hibernate restore open. A package with no window gets a text window. `/app list` prints the admitted names. The menu still does not draw the directory. Not run on the chip from this tree.
-- [ ] Menu reads the install directory. It does not hardcode a missing app.
-- [ ] Streams: the app manager drops a pipe before the app is destroyed. Pools and pipes are rows in the resource table.
+- [ ] Loader: scan `/sdcard/apps` (`<name>.orp`, `<name>/<name>.orp`, or `<name>/app.orp`). Checks hardware bits and component versions, then `elf_loader` relocates the image. An undefined symbol that is not in `oiria_syms.inc` (or `oiria_attach`) is refused before relocate. The ELF entry calls `oiria_attach_app` with `oiria_app_ops`. `desktop/orp_build.sh` compiles one C file with the ESP32-S3 gcc and packs it. `apps/hello/hello.c` is the sample. The firmware side is `namespace oiria` in `ext_programs/host/`. A capability it did not set is refused. Scan admits and does not open. `app_load_orp`, `/app open`, and a hibernate restore open. A package with no window gets a text window. `/app list` prints the admitted names. The menu draws that registry. A failed start stays on the menu and unloads the package. Not run on the chip from this tree.
+- [x] Menu reads the install directory. The rows are `list_registered_apps()`. That is the scan of `/sdcard/apps` and any firmware app that registered. No hardcoded name. Not run on the chip from this tree.
+- [x] Streams: `cleanup_old_app` and `DestroyAllApps` unregister a pipe and release its `RES_PIPE` row before the app object is destroyed. A pool is a `RES_POOL` row from `establish_pool`. A pipe is a `RES_PIPE` row from `emplace_pipe`. Not run on the chip from this tree.
 
 ### Display and input
 
