@@ -3,6 +3,11 @@ December 21, 2026, 17:48 CST
 - `/app list` prints the names already admitted. `/app open <name>` opens one. `/app load <path>` checks that file and opens it. Boot scan still admits and does not open. The menu still does not draw the directory.
 - `app_command` refuses if the app manager is not up, so the command does not construct it.
 
+December 21, 2026, 20:17 CST
+-overall goal: a C file can be an ORP, without subclassing AppBase
+-what specific changes you performed in this update: `oiria_attach_app` copies `oiria_app_ops` into a `PackageApp`. `desktop/orp_build.sh` compiles one C file with `xtensa-esp32s3-elf-gcc` and packs it. `apps/hello/hello.c` is that file. The packer refuses an ELF that is not Xtensa.
+-why: a separate ELF cannot construct `AppBase`. The loader already had the C++ factory. The package side is five function pointers.
+
 December 21, 2026, 20:12 CST
 -overall goal: the loader only relocates an ELF whose imports are host calls
 -what specific changes you performed in this update: `load_image` calls `elf_imports_allowed` before `esp_elf_relocate`. `load_from_sd` passes the ORP capability word through when the file starts with `ORP1`.

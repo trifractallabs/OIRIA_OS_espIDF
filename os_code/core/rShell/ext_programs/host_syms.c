@@ -10,6 +10,7 @@
  * Host symbols an ELF app may call.
  * elf_loader resolves these by name at relocate.
  * oiria_attach is not in this table. It lives in the C++ loader.
+ * oiria_attach_app is in the table. The definition is in the loader too.
  */
 static const char* TAG = "hostsym";
 

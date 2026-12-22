@@ -22,7 +22,9 @@ Little-endian. The ELF is a Xtensa ELF relocated by `elf_loader`. The assets are
 
 `prereq_off` is a byte offset inside the assets blob. 0 means there are no prerequisites. The record is little-endian: `u16 count`, then `count` rows of 20 bytes (`name[16]`, `u16 major`, `u16 minor`). A different major refuses the load. A minor newer than the firmware refuses. An older or equal minor runs.
 
-The ELF entry is `int entry(int argc, char** argv)`. It must call `oiria_attach(create_app)` and return. `create_app` is `std::shared_ptr<AppBase> (*)(const ApplicationConfig&)`. The host calls it with the package name and the package capability bits. The entry does not grant capabilities. The host does not look up `create_app` itself: `elf_loader` runs the entry, and the entry hands the function over.
+The ELF entry is `int entry(int argc, char** argv)`. It must call `oiria_attach_app` and return. The argument is an `oiria_app_ops`: `on_start`, `on_stop`, `on_tick`, `on_input`, `on_wake`. A null function is skipped. The loader copies the struct and builds an `AppBase` from it. A package does not subclass `AppBase`. The host passes the package name and the package capability bits. The entry does not grant capabilities.
+
+`oiria_attach(create_app)` remains for a factory that already returns `std::shared_ptr<AppBase>`. A separately linked package cannot construct that class. Use `oiria_attach_app`.
 
 After attach, the package calls the C functions named in `os_code/core/rShell/ext_programs/oiria_syms.inc`. A name that is not in that file does not resolve. The loader reads the ELF symbol table first and refuses an undefined global or weak symbol that is not in that list and is not `oiria_attach`. libc and libgcc are linked into the ELF. They are not host calls. The firmware side is `namespace oiria` under `ext_programs/host/`. A package does not include that namespace.
 
@@ -34,4 +36,28 @@ Only `.orp` is fetched. The watch streams it to the SD card in 4 KB chunks.
 
 Catalog: `https://raw.githubusercontent.com/sera5m/oiria-index/main/approved/<name>.orp`
 
-Pack: `python3 desktop/orp_pack.py app.elf assets.bin MyApp`
+## Build
+
+The compiler is the ESP-IDF one for ESP32-S3, after `export.sh`. Host gcc will not pack: the file must be a Xtensa ELF.
+
+```
+desktop/orp_build.sh apps/hello/hello.c hello NEEDS_WINDOW
+```
+
+That writes `hello.orp` in the repo root. The same bytes are already at `apps/hello/hello.orp` if you are not rebuilding. The fourth argument is an assets file. Caps are comma-separated `AppCapability` names. Leave them off and every checked call returns -1.
+
+```
+desktop/orp_build.sh apps/mine/app.c Mine NEEDS_WINDOW,TAKES_INPUT,USES_SENSOR assets.bin
+```
+
+The C file includes `os_code/core/rShell/ext_programs/oiria_abi.h` only. It does not include a driver header or an IDF header. Undefined names other than the host list are refused, so libc and libgcc stay out of the import table. Do not call `printf` or `malloc`.
+
+Copy the file to the card as `/sdcard/apps/hello.orp`. On the watch:
+
+```
+/app load /sdcard/apps/hello.orp
+```
+
+`/app list` prints the name from the header. `/app open hello` opens one that was already admitted. Boot scan admits and does not open.
+
+`hello.c` opens a window and writes `hello`. `on_input` is in the file and does not run unless the package also sets `TAKES_INPUT`. A width or height below the minimum in `oiria_win_open` uses the panel size. Not run on the chip from this tree.

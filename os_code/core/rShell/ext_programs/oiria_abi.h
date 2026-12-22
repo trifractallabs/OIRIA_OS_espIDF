@@ -1,7 +1,8 @@
 #pragma once
 /*
  * C library an ORP package links. The names are oiria_syms.inc.
- * oiria_attach is registered by the loader. It is not in this list.
+ * oiria_attach is registered by the loader and is not in oiria_syms.inc.
+ * A C package calls oiria_attach_app. That name is in the list.
  * A missing capability returns -1 and does not write.
  * The return is 0 or -1, not esp_err_t, so a package does not include
  * an IDF header. Poll is the exception: 1 copied, 0 none, -1 refused.
@@ -73,6 +74,18 @@ int oiria_file_list(const char* dir, char* out, int cap);
 int oiria_gpio_write(int pin, int level);
 int oiria_wake_subscribe(int reason);
 int oiria_wireless(void);
+
+/* Copied by the loader. A null function is skipped.
+   on_input action is KeyAction: 0 tap, 1 hold, 2 release, 3 repeat, 4 position delta. */
+typedef struct oiria_app_ops {
+    void (*on_start)(void);
+    void (*on_stop)(void);
+    void (*on_tick)(uint32_t dt_ms);
+    void (*on_input)(uint16_t key, uint8_t action, uint8_t source, int32_t delta);
+    void (*on_wake)(int reason);
+} oiria_app_ops;
+
+int oiria_attach_app(const oiria_app_ops* ops);
 
 #ifdef __cplusplus
 }

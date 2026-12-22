@@ -24,6 +24,7 @@ SHT_DYNSYM = 11
 SHN_UNDEF = 0
 STB_GLOBAL = 1
 STB_WEAK = 2
+EM_XTENSA = 94
 
 
 def pack(elf: bytes, assets: bytes, name: str, ver: str, dev: str, caps: int, hw: int) -> bytes:
@@ -148,6 +149,10 @@ def undefined_imports(elf: bytes):
     return names, None
 
 
+def is_xtensa(elf: bytes) -> bool:
+    return len(elf) >= 20 and _u16(elf, 18) == EM_XTENSA
+
+
 def refuse_unknown(elf: bytes, allowed: set) -> None:
     names, err = undefined_imports(elf)
     if err:
@@ -167,6 +172,8 @@ if __name__ == "__main__":
     bits = capability_bits(CAP_HEADER.read_text())
     allowed = host_symbols(SYM_LIST.read_text())
     caps = parse_caps(cap_arg, bits)
+    if not is_xtensa(elf):
+        raise SystemExit("not a Xtensa ELF")
     refuse_unknown(elf, allowed)
     out = pack(elf, assets, name, "0.1", "sera5m", caps, 0)
     pathlib.Path(name + ".orp").write_bytes(out)

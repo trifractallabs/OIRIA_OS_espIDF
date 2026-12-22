@@ -4,6 +4,7 @@
 #include "os_code/core/rShell/ext_programs/app_loader.h"
 #include "os_code/core/rShell/ext_programs/elf_imports.h"
 #include "os_code/core/rShell/ext_programs/orp.h"
+#include "os_code/middle_layer/input/input_handler.hpp"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include <errno.h>
@@ -27,6 +28,31 @@ struct Offer {
 };
 static Offer s_offer;
 
+/* A package is plain C. These five pointers are the app. The class is
+   AppBase so the rest of the OS does not grow a second app type. */
+class PackageApp : public AppBase {
+public:
+    PackageApp(const ApplicationConfig& cfg, const oiria_app_ops& ops)
+        : AppBase(cfg), ops_(ops) {}
+    void on_start() override { if (ops_.on_start) ops_.on_start(); }
+    void on_stop() override {
+        oiria_caller_push(this);
+        if (ops_.on_stop) ops_.on_stop();
+        oiria_caller_pop();
+    }
+    void tick_app(uint32_t dt) override { if (ops_.on_tick) ops_.on_tick(dt); }
+    void receive_event_input(const void* event) override {
+        const InputEvent* ev;
+        if (!ops_.on_input || !event) return;
+        ev = static_cast<const InputEvent*>(event);
+        ops_.on_input(ev->key, static_cast<uint8_t>(ev->action),
+                      static_cast<uint8_t>(ev->source_device_type), ev->delta);
+    }
+    void on_wake(int reason) override { if (ops_.on_wake) ops_.on_wake(reason); }
+private:
+    oiria_app_ops ops_;
+};
+
 extern "C" int oiria_attach(void* create_fn)
 {
     ApplicationConfig cfg;
@@ -41,6 +67,23 @@ extern "C" int oiria_attach(void* create_fn)
     /* The package's bits, including zero. The ELF does not choose them. */
     cfg.capabilities = s_offer.caps;
     s_offer.app = factory(cfg);
+    s_offer.called = 1;
+    if (!s_offer.app) return -1;
+    ESP_LOGI(TAG, "attached %s caps=0x%lx", s_offer.name, (unsigned long)s_offer.caps);
+    return 0;
+}
+
+extern "C" int oiria_attach_app(const oiria_app_ops* ops)
+{
+    ApplicationConfig cfg;
+    if (!s_offer.name || !ops || s_offer.called) return -1;
+    cfg.name = s_offer.name;
+    cfg.stack_size_bytes = 8192;
+    cfg.priority = 5;
+    cfg.tick_rate_hz = 10;
+    cfg.from_package = true;
+    cfg.capabilities = s_offer.caps;
+    s_offer.app = std::make_shared<PackageApp>(cfg, *ops);
     s_offer.called = 1;
     if (!s_offer.app) return -1;
     ESP_LOGI(TAG, "attached %s caps=0x%lx", s_offer.name, (unsigned long)s_offer.caps);

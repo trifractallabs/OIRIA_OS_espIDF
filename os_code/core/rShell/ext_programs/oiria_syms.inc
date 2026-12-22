@@ -2,6 +2,7 @@
    A name that is not in this file does not resolve. */
 OIRIA_SYM(oiria_log)
 OIRIA_SYM(oiria_hw_present)
+OIRIA_SYM(oiria_attach_app)
 OIRIA_SYM(oiria_win_open)
 OIRIA_SYM(oiria_win_text)
 OIRIA_SYM(oiria_win_text_append)
