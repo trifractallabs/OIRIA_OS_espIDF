@@ -47,6 +47,7 @@ idf_component_register(
         "../hardware/drivers/audio/audio.c"
         "../os_code/core/rShell/ext_programs/orp.c"
         "../os_code/core/rShell/ext_programs/app_loader.c"
+        "../os_code/core/rShell/ext_programs/elf_imports.c"
         "../os_code/core/rShell/ext_programs/host_syms.c"
         "../os_code/core/rShell/ext_programs/app_fetch.c"
         "../os_code/yapSys/yap_frame.c"

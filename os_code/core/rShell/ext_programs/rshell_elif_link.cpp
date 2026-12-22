@@ -2,6 +2,8 @@
 #include "os_code/core/rShell/rshell_appmanager.hpp"
 #include "os_code/core/rShell/ext_programs/host_syms.h"
 #include "os_code/core/rShell/ext_programs/app_loader.h"
+#include "os_code/core/rShell/ext_programs/elf_imports.h"
+#include "os_code/core/rShell/ext_programs/orp.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include <errno.h>
@@ -127,6 +129,11 @@ std::shared_ptr<AppBase> RshellElifLoader::load_image(const void* elf, size_t n,
         image = owned;
     }
 
+    if (elf_imports_allowed(image, n) != ESP_OK) {
+        free(owned);
+        return nullptr;
+    }
+
     LoadedApp slot;
     slot.name = name;
     slot.memory_used = n;
@@ -168,6 +175,9 @@ std::shared_ptr<AppBase> RshellElifLoader::load_from_sd(const std::string& path)
     size_t n = 0;
     std::string app_name = path;
     std::shared_ptr<AppBase> app;
+    const uint8_t* image;
+    size_t image_n;
+    uint32_t caps;
     size_t slash;
     size_t dot;
     for (const auto& it : loaded_apps) {
@@ -178,9 +188,28 @@ std::shared_ptr<AppBase> RshellElifLoader::load_from_sd(const std::string& path)
     if (slash != std::string::npos) app_name = app_name.substr(slash + 1);
     dot = app_name.find_last_of('.');
     if (dot != std::string::npos) app_name = app_name.substr(0, dot);
-    app = load_image(buf, n, app_name,
-                     static_cast<uint32_t>(AppCapability::FULLSCREEN) |
-                     static_cast<uint32_t>(AppCapability::NEEDS_WINDOW));
+    image = buf;
+    image_n = n;
+    /* A raw ELF has no permission block. An ORP grant is the header, including zero. */
+    caps = static_cast<uint32_t>(AppCapability::FULLSCREEN) |
+           static_cast<uint32_t>(AppCapability::NEEDS_WINDOW);
+    if (n >= 4 && memcmp(buf, "ORP1", 4) == 0) {
+        orp_view_t v;
+        char name[33];
+        if (orp_parse(buf, n, &v) != ESP_OK || !v.elf || !v.elf_len) {
+            free(buf);
+            return nullptr;
+        }
+        memcpy(name, v.hdr.perms.name, 32);
+        name[32] = 0;
+        if (name[0]) app_name = name;
+        caps = v.hdr.perms.caps;
+        image = v.elf;
+        image_n = v.elf_len;
+    } else {
+        ESP_LOGW(TAG, "%s is not an ORP, window caps only", path.c_str());
+    }
+    app = load_image(image, image_n, app_name, caps);
     free(buf);
     if (app) {
         auto it = loaded_apps.find(app_name);

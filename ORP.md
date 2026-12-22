@@ -24,7 +24,7 @@ Little-endian. The ELF is a Xtensa ELF relocated by `elf_loader`. The assets are
 
 The ELF entry is `int entry(int argc, char** argv)`. It must call `oiria_attach(create_app)` and return. `create_app` is `std::shared_ptr<AppBase> (*)(const ApplicationConfig&)`. The host calls it with the package name and the package capability bits. The entry does not grant capabilities. The host does not look up `create_app` itself: `elf_loader` runs the entry, and the entry hands the function over.
 
-After attach, the package calls the C functions named in `os_code/core/rShell/ext_programs/oiria_syms.inc`. A name that is not in that file does not resolve. The firmware side is `namespace oiria` under `ext_programs/host/`. A package does not include that namespace.
+After attach, the package calls the C functions named in `os_code/core/rShell/ext_programs/oiria_syms.inc`. A name that is not in that file does not resolve. The loader reads the ELF symbol table first and refuses an undefined global or weak symbol that is not in that list and is not `oiria_attach`. libc and libgcc are linked into the ELF. They are not host calls. The firmware side is `namespace oiria` under `ext_programs/host/`. A package does not include that namespace.
 
 `NEEDS_WINDOW` is required to see or write the window. `TAKES_INPUT` and `SENDS_INPUT` are separate. `USES_SENSOR` gates sensor read and write. `USES_SD_CARD` gates files and image load. `RAW_GPIO_ACCESS` gates pin writes. `CAN_WAKE_DEVICE` gates wake subscribe. `USES_WIRELESS` gates `oiria_wireless`. A bit the package did not set means the call returns -1 and the write does not happen.
 

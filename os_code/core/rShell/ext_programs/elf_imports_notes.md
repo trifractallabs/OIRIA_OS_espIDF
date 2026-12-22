@@ -1,0 +1,4 @@
+December 21, 2026, 20:12 CST
+-overall goal: a package can call the host list, and cannot call past it
+-what specific changes you performed in this update: `elf_imports_allowed` reads the ELF32 symbol table and refuses an undefined global or weak name that is not in `oiria_syms.inc` or `oiria_attach`. `load_image` runs that check before relocate. `load_from_sd` uses the ORP capability word when the file is an ORP. A raw ELF still gets only the window bits, and that is logged. `desktop/orp_pack.py` reads the same capability names and the same symbol list, and refuses the same imports.
+-why: the host calls were already registered. A package with caps 0 still gets -1 from every checked call, and an import of a driver symbol would skip the capability check. libc and libgcc have to be linked into the ELF. This was not compiled with ESP-IDF and was not run on the chip.

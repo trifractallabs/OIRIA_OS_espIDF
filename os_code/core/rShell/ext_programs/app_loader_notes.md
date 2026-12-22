@@ -3,6 +3,11 @@ December 21, 2026, 17:48 CST
 - `/app list` prints the names already admitted. `/app open <name>` opens one. `/app load <path>` checks that file and opens it. Boot scan still admits and does not open. The menu still does not draw the directory.
 - `app_command` refuses if the app manager is not up, so the command does not construct it.
 
+December 21, 2026, 20:12 CST
+-overall goal: the loader only relocates an ELF whose imports are host calls
+-what specific changes you performed in this update: `load_image` calls `elf_imports_allowed` before `esp_elf_relocate`. `load_from_sd` passes the ORP capability word through when the file starts with `ORP1`.
+-why: a name that is not on the host list must fail here, with the name in the log, instead of failing inside relocate or running a driver call with no capability check.
+
 December 20, 2026, 21:40 CST
 - One package door: check the hardware bits and the component versions, then relocate the ELF that is already in the package.
 - `app_load_orp` admits and opens. `app_scan_installed` admits only. The image is passed to `esp_elf_relocate`. It is not written out as a second file. The entry must call `oiria_attach(create_app)` and return. Caps come from the ORP header.
