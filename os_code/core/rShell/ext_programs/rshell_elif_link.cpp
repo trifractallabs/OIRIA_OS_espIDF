@@ -4,6 +4,7 @@
 #include "os_code/core/rShell/ext_programs/app_loader.h"
 #include "os_code/core/rShell/ext_programs/elf_imports.h"
 #include "os_code/core/rShell/ext_programs/orp.h"
+#include "os_code/core/rShell/ext_programs/host/oiria_host.hpp"
 #include "os_code/middle_layer/input/input_handler.hpp"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
@@ -49,6 +50,27 @@ public:
                       static_cast<uint8_t>(ev->source_device_type), ev->delta);
     }
     void on_wake(int reason) override { if (ops_.on_wake) ops_.on_wake(reason); }
+    void on_pause() override {
+        oiria_caller_push(this);
+        if (ops_.on_pause) ops_.on_pause();
+        oiria_caller_pop();
+    }
+    void on_resume() override {
+        oiria_caller_push(this);
+        if (ops_.on_resume) ops_.on_resume();
+        oiria_caller_pop();
+    }
+    void on_stream_data(const DataItem* item) override {
+        int n;
+        if (!item || !item->payload || item->payload_len < 1) return;
+        n = (int)item->payload_len;
+        if (n > oiria_host_limits_t::pipe_bytes) n = oiria_host_limits_t::pipe_bytes;
+        oiria::stream_store(this, item->payload, n);
+        if (!ops_.on_stream) return;
+        oiria_caller_push(this);
+        ops_.on_stream(item->payload, n);
+        oiria_caller_pop();
+    }
 private:
     oiria_app_ops ops_;
 };

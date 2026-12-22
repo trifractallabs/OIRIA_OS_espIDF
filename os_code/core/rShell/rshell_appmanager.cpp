@@ -314,6 +314,9 @@ void appManager::commit_deep(bool hibernate)
     for (const auto& app : apps) {
         Snap s;
         if (!app || !app->get_app_name() || !app->get_app_name()[0]) continue;
+        /* A package without SLEEPABLE is not reopened. Firmware apps stay. */
+        if (app->is_package() && !app->has_capability(AppCapability::SLEEPABLE)) continue;
+        if (app->is_package()) app->pause();
         s.name = app->get_app_name();
         s.pools = app->get_owned_pools();
         snap.push_back(std::move(s));
@@ -359,12 +362,28 @@ extern "C" void apps_commit_deep(int hibernate)
     appManager::instance().commit_deep(hibernate != 0);
 }
 
+extern "C" void apps_pause_sleepable(int pause)
+{
+    if (!s_manager_up) return;
+    appManager::instance().pause_sleepable(pause != 0);
+}
+
 // =======================================================
 // Control
 // =======================================================
 
 void appManager::pause_app(const std::string& name) {
     if (auto app = get_app(name)) app->pause();
+}
+
+void appManager::pause_sleepable(bool pause)
+{
+    for (auto& app : apps) {
+        if (!app || !app->is_package()) continue;
+        if (!app->has_capability(AppCapability::SLEEPABLE)) continue;
+        if (pause) app->pause();
+        else app->resume();
+    }
 }
 
 void appManager::resume_app(const std::string& name) {

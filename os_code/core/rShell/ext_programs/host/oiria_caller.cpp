@@ -82,4 +82,5 @@ extern "C" void oiria_host_release(void* app)
     oiria::release_window(a);
     oiria::drop_files(a);
     oiria::drop_input(a);
+    oiria::drop_link(a);
 }

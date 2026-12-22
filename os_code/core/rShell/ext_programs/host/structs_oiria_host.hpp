@@ -26,6 +26,14 @@ struct oiria_host_limits_t {
     static constexpr int panel_h = 280;
     /* set_layer takes a uint8. */
     static constexpr int layer_max = 255;
+    /* A package pool is a PSRAM buffer. Four is enough for one app. */
+    static constexpr int pools = 4;
+    /* Saved on hibernate. Larger than this stays out of the package path. */
+    static constexpr int pool_bytes = 4096;
+    /* One pipe write. Matches the pool atomic limit. */
+    static constexpr int pipe_bytes = 512;
+    /* One unread pipe chunk per package, replaced by the next write. */
+    static constexpr int stream_slots = 8;
     /* fb_ngon is a regular polygon. More sides than this is not stored. */
     static constexpr int ngon_max = 16;
 };

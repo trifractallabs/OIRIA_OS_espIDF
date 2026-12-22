@@ -3,6 +3,11 @@ December 21, 2026, 17:48 CST
 - `/app list` prints the names already admitted. `/app open <name>` opens one. `/app load <path>` checks that file and opens it. Boot scan still admits and does not open. The menu still does not draw the directory.
 - `app_command` refuses if the app manager is not up, so the command does not construct it.
 
+December 21, 2026, 20:38 CST
+-overall goal: the package ops cover pause, resume, and a pipe delivery
+-what specific changes you performed in this update: `oiria_app_ops` gained `on_pause`, `on_resume`, and `on_stream`. `PackageApp` forwards them. `on_stream` stores one unread chunk, then calls the function.
+-why: light sleep and hibernate need a pause hook, and a pipe write has to land in the other package.
+
 December 21, 2026, 20:17 CST
 -overall goal: a C file can be an ORP, without subclassing AppBase
 -what specific changes you performed in this update: `oiria_attach_app` copies `oiria_app_ops` into a `PackageApp`. `desktop/orp_build.sh` compiles one C file with `xtensa-esp32s3-elf-gcc` and packs it. `apps/hello/hello.c` is that file. The packer refuses an ELF that is not Xtensa.

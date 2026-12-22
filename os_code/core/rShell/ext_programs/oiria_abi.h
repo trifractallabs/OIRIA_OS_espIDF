@@ -75,14 +75,31 @@ int oiria_gpio_write(int pin, int level);
 int oiria_wake_subscribe(int reason);
 int oiria_wireless(void);
 
+/* A PSRAM pool owned by this app. The return is the id, or -1.
+   Hibernate saves it and restores it after on_start when SLEEPABLE is set. */
+int oiria_pool_open(int bytes);
+int oiria_pool_read(int id, void* buf, int n, int offset);
+int oiria_pool_write(int id, const void* buf, int n, int offset);
+
+/* One outgoing link. STREAM_OUT on this app, STREAM_IN on the other.
+   write replaces that app's unread chunk and calls its on_stream.
+   read copies this app's unread chunk. 0 means nothing is waiting. */
+int oiria_pipe_link(const char* app_name);
+int oiria_pipe_write(const void* buf, int n);
+int oiria_pipe_read(void* buf, int n);
+
 /* Copied by the loader. A null function is skipped.
-   on_input action is KeyAction: 0 tap, 1 hold, 2 release, 3 repeat, 4 position delta. */
+   on_input action is KeyAction: 0 tap, 1 hold, 2 release, 3 repeat, 4 position delta.
+   on_stream bytes are valid only for the call. */
 typedef struct oiria_app_ops {
     void (*on_start)(void);
     void (*on_stop)(void);
     void (*on_tick)(uint32_t dt_ms);
     void (*on_input)(uint16_t key, uint8_t action, uint8_t source, int32_t delta);
     void (*on_wake)(int reason);
+    void (*on_pause)(void);
+    void (*on_resume)(void);
+    void (*on_stream)(const void* bytes, int n);
 } oiria_app_ops;
 
 int oiria_attach_app(const oiria_app_ops* ops);

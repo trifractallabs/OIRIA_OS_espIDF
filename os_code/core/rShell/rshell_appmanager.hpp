@@ -79,6 +79,9 @@ public:
     /* Deep sleep. Saves pools to the card and a name list to NVS, then
        closes the apps. Not used for light sleep. */
     void commit_deep(bool hibernate);
+    /* Light sleep. Packages that set SLEEPABLE pause or resume.
+       Firmware apps are left running. */
+    void pause_sleepable(bool pause);
 
     // Focus / input. set_focused_app and unfocus are the only highlight writers.
     // Neither waits; focus_app optionally waits for one compositor frame.

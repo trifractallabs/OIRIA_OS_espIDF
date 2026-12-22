@@ -8,6 +8,10 @@ extern "C" {
 
 void apps_commit_deep(int hibernate);
 
+/* Light sleep. pause non-zero pauses packages that set SLEEPABLE.
+   Zero resumes them. Deep sleep does not use this. */
+void apps_pause_sleepable(int pause);
+
 #ifdef __cplusplus
 }
 #endif

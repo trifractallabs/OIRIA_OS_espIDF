@@ -21,5 +21,8 @@ void drop_files(AppBase* app);
 void drop_input(AppBase* app);
 int path_ok(const char* path, int write);
 void input_note(AppBase* app, const InputEvent& ev);
+void drop_link(AppBase* app);
+/* 0 stored, -1 no slot. A new write replaces the unread chunk. */
+int stream_store(AppBase* app, const void* buf, int n);
 
 }

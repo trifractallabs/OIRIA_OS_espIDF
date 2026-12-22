@@ -164,6 +164,7 @@ idf_component_register(
         "../os_code/core/rShell/ext_programs/host/oiria_sensor.cpp"
         "../os_code/core/rShell/ext_programs/host/oiria_store.cpp"
         "../os_code/core/rShell/ext_programs/host/oiria_res.cpp"
+        "../os_code/core/rShell/ext_programs/host/oiria_link.cpp"
         "../os_code/core/rShell/rshell_appmanager.cpp"
         "../os_code/core/rShell/ext_programs/rshell_elif_link.cpp"
         "../os_code/core/rs_vm/vm/rs_vm.cpp"

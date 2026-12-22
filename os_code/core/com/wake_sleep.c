@@ -1,6 +1,7 @@
 #include "wake_sub.h"
 #include "idle.h"
 #include "boot_kind.h"
+#include "os_code/core/rShell/apps_sleep.h"
 #include "os_code/core/com/ble_link.h"
 #include "esp_sleep.h"
 #include "esp_log.h"
@@ -47,7 +48,9 @@ esp_err_t wake_sleep_if_idle(void)
        Light sleep. Apps stay in RAM. Deep-sleep commit is not this path. */
     ESP_LOGI(TAG, "light sleep");
     esp_task_wdt_delete(NULL);
+    apps_pause_sleepable(1);
     e = esp_light_sleep_start();
+    apps_pause_sleepable(0);
     esp_task_wdt_add(NULL);
     if (e == ESP_ERR_SLEEP_REJECT) {
         ESP_LOGW(TAG, "sleep rejected, a wake source is already active");
