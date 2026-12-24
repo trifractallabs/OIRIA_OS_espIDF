@@ -123,6 +123,16 @@ typedef struct {
 } splash_frame_t;
 
 /* Scratch emblem: straight RGB565 color and coverage 0..16 per pixel. */
+/* Icy-white layer (rails, traces, I, R, I, A) opacity, one byte per pixel of
+   the logo band. The letters overlap the rails where they join them, so the
+   layer is collected here and blended over the background once: each pixel
+   keeps the strongest opacity of the shapes that cover it. Blending each
+   shape separately would dim the rail where a fading letter crosses it, and
+   brighten the joint when the whole lockup fades out. */
+#define ICE_BAND_Y0         104   /* first screen row of the band; the logo spans rows 109..170 */
+#define ICE_BAND_H          72    /* rows 104..175 */
+static uint8_t s_ice_alpha[ICE_BAND_H][SCREEN_W];
+
 static uint16_t s_emb_color[EMBLEM_SCRATCH_H][EMBLEM_SCRATCH_W];
 static uint8_t  s_emb_cov[EMBLEM_SCRATCH_H][EMBLEM_SCRATCH_W];
 static int s_emb_x0, s_emb_y0;   /* screen position of scratch pixel (0, 0) */
@@ -318,6 +328,41 @@ static void screen_span(int32_t q0, int32_t q1, bool vertical, int limit, int* p
     *p1 = b + 1 > limit - 1 ? limit - 1 : b + 1;
 }
 
+/* Add shape s at alpha a to the icy-white layer: pixel opacity becomes the
+   maximum of what is there and this shape's coverage times a. */
+static void add_shape_ice(const logo_shape_t* s, uint8_t a, const rail_clip_t* rc)
+{
+    if (a == 0) return;
+    int32_t qx0, qy0, qx1, qy1;
+    shape_bbox(s, 0, &qx0, &qy0, &qx1, &qy1);
+    int x0, x1, y0, y1;
+    screen_span(qx0, qx1, false, SCREEN_W, &x0, &x1);
+    screen_span(qy0, qy1, true, SCREEN_H, &y0, &y1);
+    if (y0 < ICE_BAND_Y0) y0 = ICE_BAND_Y0;
+    if (y1 > ICE_BAND_Y0 + ICE_BAND_H - 1) y1 = ICE_BAND_Y0 + ICE_BAND_H - 1;
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            const uint8_t cov = pixel_coverage(s, x, y, 0, rc);
+            if (!cov) continue;
+            const uint8_t eff = cov_alpha(a, cov);
+            uint8_t* dst = &s_ice_alpha[y - ICE_BAND_Y0][x];
+            if (eff > *dst) *dst = eff;
+        }
+    }
+}
+
+/* Blend the collected icy-white layer over the framebuffer once. */
+static void flush_ice(void)
+{
+    for (int y = 0; y < ICE_BAND_H; ++y) {
+        for (int x = 0; x < SCREEN_W; ++x) {
+            const uint8_t a = s_ice_alpha[y][x];
+            if (a) fb_put(x, ICE_BAND_Y0 + y, blend565(boot_splash_cfg.ice_color,
+                                                        fb_get(x, ICE_BAND_Y0 + y), a));
+        }
+    }
+}
+
 /* Draw shape s blended over the framebuffer with alpha a. */
 static void draw_shape_fb(const logo_shape_t* s, int32_t dx, uint8_t a, const rail_clip_t* rc)
 {
@@ -433,14 +478,15 @@ static void compose(const splash_frame_t* f)
     static const rail_clip_t no_clip = { false, 0, 0, 0 };
     fb_clear(boot_splash_cfg.bg_color);
 
-    /* rails and traces, behind everything */
+    /* rails, traces and I R I A: one icy-white layer, blended once */
+    memset(s_ice_alpha, 0, sizeof(s_ice_alpha));
     if (f->rails && f->wipe_j) {
         rail_clip_t rc = { true, 0, 0, f->wipe_j };
         rc.left_edge = LOGO_WIPE_L0_Q - ((int32_t)LOGO_WIPE_LD_Q * f->wipe_j) / RAIL_WIPE_STEPS;
         rc.right_edge = LOGO_CX_Q + ((int32_t)LOGO_WIPE_RD_Q * f->wipe_j) / RAIL_WIPE_STEPS;
         for (int i = 0; i < LOGO_SHAPE_COUNT; ++i)
             if (logo_shapes[i].group == LOGO_G_RAIL)
-                draw_shape_fb(&logo_shapes[i], 0, f->rails, &rc);
+                add_shape_ice(&logo_shapes[i], f->rails, &rc);
     }
 
     static const uint8_t letter_group[LETTER_COUNT] = { LOGO_G_I1, LOGO_G_R, LOGO_G_I2, LOGO_G_A };
@@ -448,8 +494,9 @@ static void compose(const splash_frame_t* f)
         if (!f->letter[k]) continue;
         for (int i = 0; i < LOGO_SHAPE_COUNT; ++i)
             if (logo_shapes[i].group == letter_group[k])
-                draw_shape_fb(&logo_shapes[i], 0, f->letter[k], &no_clip);
+                add_shape_ice(&logo_shapes[i], f->letter[k], &no_clip);
     }
+    flush_ice();
 
     if (f->side) {
         for (int i = 0; i < LOGO_SHAPE_COUNT; ++i)

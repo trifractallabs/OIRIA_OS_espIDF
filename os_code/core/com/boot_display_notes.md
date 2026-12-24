@@ -60,3 +60,14 @@ Changes:
 Why: the logo is vector, so it is drawn from its shapes instead of a stored image or GIF, and the storyboard asks for alpha fades, a horizontal slide and a rail wipe only.
 
 Verification: host build with gcc -Wall -Wextra -Werror against the fb host-test stubs and the real fb_core/fb_draw/fb_text sources, no warnings. The static lockup and all 143 frames were rendered from the real `boot_splash.c` and compared with `oiria-logo-b-v2.png` and the storyboard GIF: letter shapes (full-height R stem, A without crossbar), pupils, rails, V, # and OS match, and the slide and wipe extents follow the GIF. Host tests fb, fb_block, gfx_raster_i16 and wake/res pass. Not built with ESP-IDF and not run on hardware.
+
+December 24, 2026, 16:15 CST
+
+Goal: remove the seams where the I, R, I, A stems join the top and bottom rails while they fade.
+
+Changes:
+- `boot_splash.c`: the rails, traces and I R I A are one icy-white layer. Each shape adds its coverage times its alpha to a band buffer (one byte per pixel, rows 104..175, 240 x 72 = 17280 bytes static RAM), keeping the maximum where shapes overlap, and the layer is blended over the background once. Before, each shape was blended separately, so a fading letter dimmed the full-white rail where its stem crosses it (phase 5), and in the fade-out the joint was blended twice and came out brighter than the rail and the stem (phase 8).
+
+Why: overlapping shapes of the same color must not be blended twice; the strongest opacity at a pixel is the opacity of the union for these joints.
+
+Verification: host build with gcc -Wall -Wextra -Werror, no warnings; sanitizer run over all 143 frames clean. Zoom crops of frames 55 and 131 show the rails unbroken where the stems meet them, and the fade-out joints at the same brightness as the rails and stems. V, # and OS in frame 131 are unchanged. At full alpha the static lockup differs from the previous render only in 20 antialiased edge pixels at the joints, by at most a small shade. Host tests fb, fb_block, gfx_raster_i16 and wake/res pass. Not built with ESP-IDF and not run on hardware.
