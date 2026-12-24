@@ -1,0 +1,4 @@
+December 23, 2026, 19:10 CST
+-overall goal: the phone link runs on the stack this tree actually builds, and a reply leaves on the notify
+-what specific changes you performed in this update: `ble_link_notify` sends to characteristic 0x0A12. `remote_handle_line` still writes the UART, and also calls notify. The NimBLE path is unchanged aside from that send. The Bluedroid path is the same service (0x0A10, write 0x0A11, notify 0x0A12), the same `53 4C <sec>` sleep window, and the same heartbeat. Advertising is a legacy extended advert because `CONFIG_BT_BLE_42_FEATURES_SUPPORTED` is off. The watch does not dial the name in `bluetooth_autoconnect`. That list has no central implementation, and `sdkconfig.defaults` turns the central role off.
+-why: `sdkconfig` enables Bluedroid, not NimBLE, so `ble_link_start` was the empty stub. A command from the phone got its answer on the UART only.

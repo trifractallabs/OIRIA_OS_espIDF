@@ -51,7 +51,7 @@ Those open items are the old prerequisite list. The order is:
 
 ### Radios and files
 
-- [ ] BLE is written and compiled out (`CONFIG_BT_ENABLED`). Replies from `remote_handle_line` still go to the UART, not back out the notify.
+- [x] BLE peripheral. Service 0x0A10, write 0x0A11, notify 0x0A12. Heartbeat and the `53 4C` sleep window. `remote_handle_line` replies on the UART and on the notify. NimBLE if that stack is on, Bluedroid otherwise. The name in `bluetooth_autoconnect` is not dialed. Not run on the chip from this tree.
 - [ ] LoRa shares the microSD SPI (SPI2: MOSI 15, MISO 16, SCK 17). `LORA_CS`, `LORA_RST`, `LORA_BUSY`, and `LORA_DIO1` in `wiring.h` are GPIO 10–13, which are the panel. Those four numbers are unnamed. Do not arm `DIO1` on GPIO 13.
 - [ ] CC1101 has no driver. `SPI_CS_RADIO` is commented out.
 - [ ] exFAT, LittleFS, the lwext4 sources, and USB mass storage are the four items in `ashtodo.md`. The door in front of them is done. FAT, NTFS list, ext4 inspect, query, HTTP get, eject, and `/sys` already go through `fs_command`.

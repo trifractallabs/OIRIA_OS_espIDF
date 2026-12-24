@@ -2,6 +2,7 @@
 #include "hardware/drivers/sd_card/fs/fs_manager.h"
 #include "app_loader.h"
 #include "boot_mode_select.h"
+#include "ble_link.h"
 #include "driver/uart.h"
 #include "esp_log.h"
 extern int sensor_tests_run(void);
@@ -14,11 +15,11 @@ static const char *TAG = "remote";
 
 static void reply(const char *s)
 {
+    if (!s) return;
 #if defined(CONFIG_ESP_CONSOLE_UART_NUM)
     uart_write_bytes((uart_port_t)CONFIG_ESP_CONSOLE_UART_NUM, s, strlen(s));
-#else
-    (void)s;
 #endif
+    ble_link_notify(s, strlen(s));
 }
 
 // Runtime commands the phone link sends.

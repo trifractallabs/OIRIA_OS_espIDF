@@ -15,3 +15,8 @@ bool ble_link_connected(void);
 void ble_link_set_sleep_window(uint8_t seconds);
 /* One heartbeat notify if a central is connected. No-op if BT is off. */
 void ble_link_heartbeat(void);
+
+/* Reply path. The central must have enabled notify. A missing central
+   is not an error: the UART reply still stands. Bytes longer than the
+   link MTU are sent in pieces. */
+void ble_link_notify(const void *data, size_t n);
