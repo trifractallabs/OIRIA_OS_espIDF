@@ -3,6 +3,7 @@
 #include "app_loader.h"
 #include "boot_mode_select.h"
 #include "ble_link.h"
+#include "fs_sync.h"
 #include "driver/uart.h"
 #include "esp_log.h"
 extern int sensor_tests_run(void);
@@ -28,6 +29,8 @@ static void reply(const char *s)
 bool remote_handle_line(const char *line)
 {
     if (!line || line[0] != '/') return false;
+    if (fs_sync_active() && strncasecmp(line, "/fs push", 8) != 0)
+        fs_sync_abort();
 
     if (strncasecmp(line, "/sensortest", 11) == 0) {
         char b[32];

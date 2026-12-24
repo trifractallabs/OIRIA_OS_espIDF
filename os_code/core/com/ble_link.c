@@ -1,4 +1,5 @@
 #include "ble_link.h"
+#include "fs_sync.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -82,6 +83,7 @@ static void set_conn_params(uint16_t conn, uint8_t sec)
 static void handle_cmd(uint16_t conn, const uint8_t *buf, uint16_t len)
 {
     extern bool remote_handle_line(const char *line);
+    if (fs_sync_take(buf, len)) return;
     if (len >= 3 && buf[0] == 0x53 && buf[1] == 0x4C) {
         ble_link_set_sleep_window(buf[2]);
         set_conn_params(conn, buf[2]);
@@ -200,6 +202,7 @@ void ble_link_start(void)
     ble_gatts_add_svcs(svcs);
     ble_hs_cfg.sync_cb = on_sync;
     nimble_port_freertos_init(host_task);
+    fs_sync_set_out(ble_link_notify);
     ESP_LOGI(TAG, "nimble up");
 }
 
@@ -304,6 +307,7 @@ static void set_conn_params(uint8_t sec)
 static void handle_cmd(const uint8_t *buf, uint16_t len)
 {
     extern bool remote_handle_line(const char *line);
+    if (fs_sync_take(buf, len)) return;
     if (len >= 3 && buf[0] == 0x53 && buf[1] == 0x4C) {
         ble_link_set_sleep_window(buf[2]);
         set_conn_params(buf[2]);
@@ -535,6 +539,7 @@ void ble_link_start(void)
     esp_ble_gap_register_callback(gap_cb);
     esp_ble_gatt_set_local_mtu(185);
     esp_ble_gatts_app_register(0);
+    fs_sync_set_out(ble_link_notify);
     s_started = 1;
     ESP_LOGI(TAG, "bluedroid up");
 }

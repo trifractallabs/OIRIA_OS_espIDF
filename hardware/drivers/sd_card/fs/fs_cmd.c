@@ -5,8 +5,10 @@
 #include "fs_query.h"
 #include "fs_http.h"
 #include "fs_sys.h"
+#include "fs_sync.h"
 #include "hardware/drivers/sd_card/ofv_mode.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -143,10 +145,45 @@ int fs_command(const char* line, char* out, size_t cap)
                 add(out, cap, &used, linebuf);
             }
         }
+    } else if (strncasecmp(p, "push", 4) == 0) {
+        const char *t = p + 4;
+        char path[160];
+        const char *sp;
+        unsigned long sz;
+        int nlen;
+        esp_err_t e;
+        while (*t == ' ') t++;
+        sp = strrchr(t, ' ');
+        if (!sp) add(out, cap, &used, "err: /fs push <path> <size>\r\n");
+        else {
+            nlen = (int)(sp - t);
+            if (nlen > 159) nlen = 159;
+            memcpy(path, t, (size_t)nlen);
+            path[nlen] = 0;
+            sz = strtoul(sp + 1, NULL, 10);
+            e = fs_sync_begin(path, (size_t)sz);
+            if (e == ESP_OK)
+                add(out, cap, &used, sz ? "fs: ready\r\n" : "fs: done\r\n");
+            else if (e == ESP_ERR_INVALID_SIZE)
+                add(out, cap, &used, "fs: too big, use /fs expose\r\n");
+            else
+                add(out, cap, &used, "fs: push failed\r\n");
+        }
+    } else if (strncasecmp(p, "pull", 4) == 0) {
+        const char *t = p + 4;
+        esp_err_t e;
+        while (*t == ' ') t++;
+        e = fs_sync_pull(t);
+        if (e == ESP_ERR_NOT_SUPPORTED)
+            add(out, cap, &used, "fs: pull needs the notify link\r\n");
+        else if (e == ESP_ERR_INVALID_SIZE)
+            add(out, cap, &used, "fs: too big, use /fs expose\r\n");
+        else if (e != ESP_OK)
+            add(out, cap, &used, "fs: pull failed\r\n");
     } else if (strncasecmp(p, "sys", 3) == 0) {
         add(out, cap, &used, fs_sys_mounted() ? "fs: /sys mounted\r\n" : "fs: /sys absent\r\n");
     } else {
-        add(out, cap, &used, "err: /fs list|ext4|mount|eject|expose|reformat|query|get|ntfs|sys\r\n");
+        add(out, cap, &used, "err: /fs list|ext4|mount|eject|expose|push|pull|reformat|query|get|ntfs|sys\r\n");
     }
     return 1;
 }

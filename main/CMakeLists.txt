@@ -143,6 +143,7 @@ idf_component_register(
         "../hardware/drivers/sd_card/fs/fs_partition.c"
         "../hardware/drivers/sd_card/fs/fs_manager.c"
         "../hardware/drivers/sd_card/fs/fs_cmd.c"
+        "../hardware/drivers/sd_card/fs/fs_sync.c"
         "../hardware/drivers/sd_card/fs/fs_reformat.c"
         "../hardware/drivers/sd_card/fs/fs_littlefs.c"
         "../hardware/drivers/sd_card/fs/fs_sys.c"
