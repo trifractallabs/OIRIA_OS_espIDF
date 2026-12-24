@@ -36,6 +36,7 @@ Those open items are the old prerequisite list. The order is:
 - [x] Idle policy: menu (no focused app, or the app named menu), 5 minutes without touch or an encoder event, and no stay request. `wake_sleep_if_idle` keeps VDDSDIO on, arms the timer, the ULP, GPIO, and UART0, and refuses if Wi-Fi or BLE is up. `light_sleep_enable` stays off so the compositor is not slept mid-frame. Current is not measured.
 - [x] Hibernate is a deep sleep, not a RAM image. `/bootseq shutdown` and `/bootseq hibernate` save pools to `/sdcard/rpool/<app>_<n>.rpool` and the names to NVS namespace `appsleep`. Hibernate reopens those names after dplbs. Shutdown keeps the names and does not reopen. A periodic deep wake never enters dplbs, never restores, and does not write the list. Light sleep does not call this. Not run on the watch from this tree.
 - [ ] Fuel gauge, charge-status pins, and battery sense are a board spin. See `BOARD_REVISION_TODO.md`. Firmware does not invent the pins.
+- [ ] have the on-boot logo gif (see /assets/logo/ dir) turned into a vector MicroSVG animation on boot
 
 ### Apps
 
