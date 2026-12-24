@@ -1,16 +1,22 @@
-/* boot_splash.c - procedural boot splash with the Trifractal logo.
+/* boot_splash.c - boot splash with the OIRIA OS logo (Variant B v2), drawn
+ * from vector shapes, and the v3 fade-only boot animation.
  *
- * The logo is not a stored image. It is drawn from the paths of
- * trifractal_logo_clean.svg (3 primary eyes), scaled into a 128 x 128 box:
- *   - the purple outer ring and the red inner ring: fb_circle, see draw_ring()
- *   - each purple eye frame: 4 vertices, fb_line from a to b, thickened by
- *     draw_stroke()
- *   - each red iris: fb_circle, filled
- *   - each black 4-point star: 48 vertices, filled by fill_polygon()
- * Vertex tables are quarter pixels (1/4 px) of the 128 box, so rounding to
- * screen pixels happens once, at the end.
+ * The logo is not a stored image. boot_logo_data.h holds the shapes of
+ * assets/logo/oiria-logo-b-v2.svg in 1/16 SVG units:
+ *   - rails, traces, I, R, I, A, V and the # placeholder: filled polygons
+ *     (even-odd, so the R bowl and the # keep their holes)
+ *   - the red O of OS and the two emblem rings: circle strokes (LOGO_RING)
+ *   - the S, the purple eye frames and the pupil outlines: strokes that were
+ *     turned into outline polygons when the header was generated
+ * Each shape is rasterized with 4 x 4 coverage samples per pixel and blended
+ * over what is already in the framebuffer, scaled by the element's alpha.
+ *
+ * The animation follows assets/logo/storyboard.md: 143 frames of 30 ms,
+ * alpha fades only, a horizontal ease-out slide, a linear rail wipe, no
+ * scaling. It plays once.
  */
 #include "boot_splash.h"
+#include "boot_logo_data.h"
 #include "hardware/drivers/lcd/fb/fb_draw.h"
 #include "hardware/drivers/lcd/fonts/font_avr_classics.h"
 #include "hardware/drivers/abstraction_layers/al_scr.h"
@@ -19,271 +25,545 @@
 #include "esp_log.h"
 #include <stdint.h>
 #include <string.h>
+#include <limits.h>
 
 static const char* TAG = "splash";
 
-/* Splash settings. Change the version and release date here. */
+/* Splash settings. */
 typedef struct {
-    const char* maker;         /* top line */
-    const char* version_line;  /* line under the logo */
-    const char* release_date;  /* bottom line, "yyyy month dd" */
-    uint16_t maker_color;
-    uint16_t text_color;
-    uint16_t bg_color;
-    uint16_t ring_outer_color;
-    uint16_t ring_inner_color;
-    uint16_t frame_color;
-    uint16_t iris_color;
-    uint16_t star_color;
-    uint8_t  maker_size;       /* font pixels become size x size */
-    uint8_t  version_size;
-    uint8_t  date_size;
-    int16_t  maker_y;          /* top of the maker line */
-    int16_t  logo_y;           /* top of the 128 x 128 logo box */
-    int16_t  version_y;        /* top of the version line */
-    int16_t  date_y;           /* top of the date line */
-    uint16_t hold_ms;          /* how long the splash stays before the boot log */
+    bool        animate;        /* true: play the fade-only boot animation once; false: show the final lockup only */
+    uint16_t    frame_ms;       /* animation frame time; the storyboard is 33.33 fps */
+    bool        fade_out;       /* animated: after the hold, fade the lockup to bg_color and leave the background */
+    uint16_t    hold_ms;        /* static only: how long the lockup stays before the boot log */
+    const char* version_text;   /* the small purple version placeholder next to V; "" or NULL draws nothing */
+    uint16_t    bg_color;       /* background, host RGB565 */
+    uint16_t    ice_color;      /* rails, traces and I R I A */
+    uint16_t    purple_color;   /* emblem outer ring and eye frames, V and # */
+    uint16_t    red_color;      /* emblem inner ring and irises, OS */
+    uint16_t    pupil_color;    /* the 4-point stars in the irises */
 } boot_splash_cfg_t;
 
 static const boot_splash_cfg_t boot_splash_cfg = {
-    .maker         = "trifractal labs",
-    .version_line  = "oiriaOs v2.6.x",        /* placeholder: no OS version is defined in the repo yet */
-    .release_date  = "2026 December 20",      /* placeholder: set when a release is made */
-    .maker_color   = 0xFFFF,                  /* white, reads on black */
-    .text_color    = 0xFFFF,                  /* white */
-    .bg_color      = 0x0000,                  /* black, same as the boot log background */
-    .ring_outer_color = 0x781C,               /* #7a00e6 purple from the logo SVG, RGB565 */
-    .ring_inner_color = 0xE0C4,               /* #e01b24 red from the logo SVG, RGB565 */
-    .frame_color   = 0x781C,                  /* #7a00e6 purple eye frames */
-    .iris_color    = 0xE0C4,                  /* #e01b24 red irises */
-    .star_color    = 0x0000,                  /* black stars cut out of the irises */
-    .maker_size    = 2,                       /* 12 x 16 px letters, readable across the watch */
-    .version_size  = 2,                       /* same as the maker line */
-    .date_size     = 1,                       /* 6 x 8 px, smaller than the version above it */
-    .maker_y       = 28,                      /* above the logo, leaves a gap under it */
-    .logo_y        = 70,                      /* centers the 128 px box between the text blocks on 280 rows */
-    .version_y     = 222,                     /* below the logo box, which ends at 198 */
-    .date_y        = 246,                     /* under the version line */
-    .hold_ms       = 1500,                    /* long enough to read, short enough not to slow boot much */
+    .animate       = true,       /* play the storyboard once on boot */
+    .frame_ms      = 30,         /* 33.33 fps, as in assets/logo/storyboard.md */
+    .fade_out      = true,       /* end on the background, then the boot log draws */
+    .hold_ms       = 1500,       /* static mode: long enough to read, short enough not to slow boot much */
+    .version_text  = "#",        /* placeholder from the logo SVG; set the version here */
+    .bg_color      = 0x0841,     /* #08080c, the storyboard background */
+    .ice_color     = 0xEF9F,     /* #eef4ff */
+    .purple_color  = 0x781C,     /* #7a00e6 */
+    .red_color     = 0xD8E4,     /* #e01b24 */
+    .pupil_color   = 0x0000,     /* #000000, pupils as in the SVG */
 };
 
-/* Side of the logo box in pixels. */
-#define LOGO_BOX_PX      128
-/* Quarter pixels per pixel: vertex tables and stroke widths use this unit. */
-#define LOGO_Q           4
-/* Half a quarter-pixel unit, for rounding to the nearest unit. */
-#define LOGO_Q_HALF      (LOGO_Q / 2)
+/* ---------------- layout ---------------- */
 
-/* Stroke widths from the SVG, in quarter pixels of the 128 box:
-   purple ring 2.87 px, red ring 1.72 px, eye frame 3.16 px. */
-#define LOGO_RING_OUTER_W_Q  11
-#define LOGO_RING_INNER_W_Q  7
-#define LOGO_FRAME_W_Q       13
+/* Side margin left and right of the logo viewBox, pixels. */
+#define LOGO_MARGIN_PX     4
+/* Screen pixels the viewBox spans: SCREEN_W - 2 * LOGO_MARGIN_PX. */
+#define LOGO_FIT_W_PX      (SCREEN_W - 2 * LOGO_MARGIN_PX)
 
-/* Ring centerline radii, quarter pixels of the 128 box: 53.95 px and 51.08 px. */
-#define LOGO_RING_OUTER_R_Q  216
-#define LOGO_RING_INNER_R_Q  204
+/* Subsamples per pixel axis for coverage (4 x 4 = 16 levels). */
+#define LOGO_SS            4
+/* Subsample positions are in 1/8 pixel: offsets 1, 3, 5, 7 within a pixel. */
+#define LOGO_SUBPX         8
 
-/* Red iris radius, quarter pixels: 4.84 px. */
-#define LOGO_IRIS_R_Q        19
+/* Screen mapping, derived from the viewBox fit:
+ *   scale = LOGO_FIT_W_PX / 792.5 px per SVG unit
+ *   ox    = LOGO_MARGIN_PX
+ *   oy    = (SCREEN_H - 254 * scale) / 2 - 8 * scale   (viewBox centered vertically)
+ * A subsample at s/8 px maps to Q units by
+ *   qx = (sx8 - ox8) * MAP_N / MAP_DX
+ *   qy = (sy8 * OY_D - OY_N8) * MAP_N / (OY_D * MAP_DX)
+ * with ox8 = 8 * ox and oy8 = OY_N8 / OY_D. */
+#define MAP_N              1585   /* 2 * 792.5 */
+#define MAP_DX             LOGO_FIT_W_PX
+#define OX8                (LOGO_SUBPX * LOGO_MARGIN_PX)
+#define OY_D               317    /* 1585 / 5 */
+#define OY_N8              (LOGO_SUBPX * OY_D * SCREEN_H / 2 - (254 / 2 + 8) * 464 * 8 / 5)
 
-/* Largest polygon the filler accepts: the stars have 48 vertices. */
-#define LOGO_POLY_MAX_PTS    64
-/* Most crossings one scanline can have with a star (at most 4, plus room
-   for vertices that land on the row). */
-#define LOGO_POLY_MAX_CROSS  16
+/* ---------------- animation timing (assets/logo/storyboard.md) ---------------- */
 
-typedef struct { int16_t x, y; } logo_pt_t;   /* quarter pixels in the 128 box */
+#define ANIM_FADEIN_FIRST   0
+#define ANIM_FADEIN_LAST    10
+#define ANIM_HOLD1_LAST     22
+#define ANIM_SLIDE_FIRST    23
+#define ANIM_SLIDE_LAST     34
+#define ANIM_RAILS_FIRST    35
+#define ANIM_RAILS_LAST     46
+#define ANIM_IRIA_FIRST     47
+#define ANIM_IRIA_LAST      69
+#define ANIM_SIDE_FIRST     70
+#define ANIM_SIDE_LAST      80
+#define ANIM_HOLD2_LAST     125
+#define ANIM_FADEOUT_FIRST  126
+#define ANIM_FADEOUT_LAST   136
+#define ANIM_LAST           142   /* 8b background gap ends here */
 
+#define FADE_STEPS          11    /* frames in an 11-frame fade */
+#define FADEIN_STEPS        10    /* phase 1 fades over 10 steps: alpha = f/10 */
+#define LETTER_STAGGER      4     /* frames between letter fade starts */
+#define LETTER_COUNT        4     /* I R I A */
+#define RAIL_WIPE_STEPS     12
+#define ALPHA_FULL          255
+
+/* Scratch for the emblem, so its parts fade as one group. The emblem is
+   about 54 px across at this size; the margin covers rounding. */
+#define EMBLEM_SCRATCH_W    64
+#define EMBLEM_SCRATCH_H    64
+
+/* State of one animation frame. Alphas are 0..255. */
 typedef struct {
-    const logo_pt_t* frame;
-    uint8_t          frame_n;
-    const logo_pt_t* star;
-    uint8_t          star_n;
-    logo_pt_t        iris;                   /* iris center */
-} logo_eye_t;
+    uint8_t emblem;          /* emblem alpha */
+    int16_t emblem_dx_q;     /* emblem x offset from the O slot, Q units */
+    uint8_t rails;           /* rail alpha */
+    uint8_t wipe_j;          /* rail wipe progress, j/12; 0 = hidden */
+    uint8_t letter[LETTER_COUNT];  /* I, R, I, A alpha */
+    uint8_t side;            /* V, # and OS alpha */
+} splash_frame_t;
 
-static const logo_pt_t logo_eye0_frame[] = {
-      {256, 246}, {278, 170}, {256, 112}, {228, 197},
-    };
-static const logo_pt_t logo_eye1_frame[] = {
-      {265, 261}, {319, 318}, {380, 328}, {321, 261},
-    };
-static const logo_pt_t logo_eye2_frame[] = {
-      {247, 261}, {171, 280}, {132, 328}, {219, 310},
-    };
-static const logo_pt_t logo_eye0_star[] = {
-      {239, 181}, {241, 181}, {244, 181}, {246, 180}, {248, 179}, {250, 178},
-      {252, 177}, {253, 175}, {254, 174}, {255, 172}, {256, 169}, {256, 167},
-      {256, 164}, {256, 167}, {257, 169}, {257, 172}, {258, 174}, {259, 175},
-      {260, 177}, {262, 178}, {264, 179}, {266, 180}, {268, 181}, {271, 181},
-      {273, 181}, {271, 182}, {268, 182}, {266, 183}, {264, 183}, {262, 184},
-      {260, 186}, {259, 187}, {258, 189}, {257, 191}, {257, 194}, {256, 196},
-      {256, 199}, {256, 196}, {256, 194}, {255, 191}, {254, 189}, {253, 187},
-      {252, 186}, {250, 184}, {248, 183}, {246, 183}, {244, 182}, {241, 182},
-    };
-static const logo_pt_t logo_eye1_star[] = {
-      {329, 278}, {328, 281}, {327, 283}, {327, 285}, {326, 288}, {326, 290},
-      {327, 292}, {327, 294}, {328, 296}, {330, 297}, {331, 299}, {333, 301},
-      {336, 302}, {333, 301}, {331, 300}, {329, 299}, {326, 299}, {324, 299},
-      {322, 299}, {320, 300}, {318, 301}, {317, 302}, {315, 304}, {313, 306},
-      {312, 308}, {313, 306}, {314, 304}, {315, 301}, {315, 299}, {315, 297},
-      {315, 295}, {314, 293}, {313, 291}, {312, 289}, {310, 288}, {308, 286},
-      {306, 285}, {308, 286}, {310, 287}, {313, 287}, {315, 288}, {317, 288},
-      {319, 287}, {321, 287}, {323, 286}, {325, 284}, {326, 283}, {328, 281},
-    };
-static const logo_pt_t logo_eye2_star[] = {
-      {200, 308}, {199, 306}, {197, 304}, {195, 302}, {194, 301}, {192, 300},
-      {190, 299}, {188, 299}, {186, 299}, {183, 299}, {181, 300}, {179, 301},
-      {176, 302}, {179, 301}, {181, 299}, {182, 297}, {184, 296}, {185, 294},
-      {185, 292}, {186, 290}, {186, 288}, {185, 285}, {185, 283}, {184, 281},
-      {183, 278}, {184, 281}, {186, 283}, {187, 284}, {189, 286}, {191, 287},
-      {193, 287}, {195, 288}, {197, 288}, {199, 287}, {202, 287}, {204, 286},
-      {206, 285}, {204, 286}, {202, 288}, {200, 289}, {199, 291}, {198, 293},
-      {197, 295}, {197, 297}, {197, 299}, {197, 301}, {198, 304}, {199, 306},
-    };
+/* Scratch emblem: straight RGB565 color and coverage 0..16 per pixel. */
+static uint16_t s_emb_color[EMBLEM_SCRATCH_H][EMBLEM_SCRATCH_W];
+static uint8_t  s_emb_cov[EMBLEM_SCRATCH_H][EMBLEM_SCRATCH_W];
+static int s_emb_x0, s_emb_y0;   /* screen position of scratch pixel (0, 0) */
 
-static const logo_eye_t logo_eyes[] = {
-    { logo_eye0_frame, 4, logo_eye0_star, 48, { 256, 181 } },   /* top eye */
-    { logo_eye1_frame, 4, logo_eye1_star, 48, { 321, 293 } },   /* lower right eye */
-    { logo_eye2_frame, 4, logo_eye2_star, 48, { 191, 293 } },   /* lower left eye */
-};
-#define LOGO_EYE_COUNT (sizeof(logo_eyes) / sizeof(logo_eyes[0]))
-_Static_assert(LOGO_EYE_COUNT == 3, "the logo has 3 primary eyes");
+/* ---------------- fixed point helpers ---------------- */
 
-/* Top-left of the logo box on the screen, set by boot_splash_draw(). */
-static int s_ox;
-static int s_oy;
-
-/* Quarter-pixel logo coordinate -> screen pixel, rounded to nearest. */
-static int to_sx(int qx) { return s_ox + (qx + LOGO_Q_HALF) / LOGO_Q; }
-static int to_sy(int qy) { return s_oy + (qy + LOGO_Q_HALF) / LOGO_Q; }
-
-/* Quarter pixels -> pixels, rounded to nearest. */
-static int q_to_px(int q) { return (q + LOGO_Q_HALF) / LOGO_Q; }
-
-/* Ring of radius r_q (centerline) and width w_q: a filled disc in color out
-   to the outer edge, then a filled disc in the background out to the inner
-   edge. fb_circle outlines are 1 px, so a thick ring is two fills. */
-static void draw_ring(int r_q, int w_q, uint16_t color)
+static int32_t div_floor(int32_t a, int32_t b)
 {
-    const int cx = to_sx(LOGO_BOX_PX * LOGO_Q / 2);
-    const int cy = to_sy(LOGO_BOX_PX * LOGO_Q / 2);
-    const int outer = q_to_px(r_q + w_q / 2);
-    const int inner = q_to_px(r_q - w_q / 2);
-    fb_circle(cx, cy, outer, plain, color, color);
-    fb_circle(cx, cy, inner, plain, boot_splash_cfg.bg_color, boot_splash_cfg.bg_color);
+    int32_t q = a / b;
+    if ((a % b) != 0 && ((a < 0) != (b < 0))) --q;
+    return q;
 }
 
-/* Thick line from a to b with round caps: every pixel whose center is within
-   half the stroke width of the segment is set. Widths are a few pixels, so
-   the bounding box is small. Coordinates are screen pixels. */
-static void draw_stroke(int ax, int ay, int bx, int by, int w_q, uint16_t color)
+/* Subsample coordinate in 1/8 px -> Q units. */
+static int32_t sub_to_qx(int32_t sx8)
 {
-    const int pad = q_to_px(w_q) + 1;
-    const int x_lo = (ax < bx ? ax : bx) - pad;
-    const int x_hi = (ax > bx ? ax : bx) + pad;
-    const int y_lo = (ay < by ? ay : by) - pad;
-    const int y_hi = (ay > by ? ay : by) + pad;
-    const int64_t dx = (int64_t)(bx - ax) * LOGO_Q;
-    const int64_t dy = (int64_t)(by - ay) * LOGO_Q;
-    const int64_t len2 = dx * dx + dy * dy;
+    return div_floor((sx8 - OX8) * MAP_N, MAP_DX);
+}
 
-    for (int y = y_lo; y <= y_hi; ++y) {
-        for (int x = x_lo; x <= x_hi; ++x) {
-            const int64_t px = (int64_t)(x - ax) * LOGO_Q;
-            const int64_t py = (int64_t)(y - ay) * LOGO_Q;
-            int64_t cx = 0, cy = 0;
-            const int64_t t_num = px * dx + py * dy;
-            if (len2 == 0 || t_num <= 0) {
-                cx = 0; cy = 0;
-            } else if (t_num >= len2) {
-                cx = dx; cy = dy;
-            } else {
-                cx = dx * t_num / len2;
-                cy = dy * t_num / len2;
+static int32_t sub_to_qy(int32_t sy8)
+{
+    return div_floor((sy8 * OY_D - OY_N8) * MAP_N, OY_D * MAP_DX);
+}
+
+/* Q units -> screen pixel, rounded down. Inverse of the mapping above. */
+static int qx_to_px_floor(int32_t qx)
+{
+    return (int)div_floor(qx * MAP_DX, MAP_N * LOGO_SUBPX) + LOGO_MARGIN_PX;
+}
+
+static int qy_to_px_floor(int32_t qy)
+{
+    return (int)div_floor(qy * MAP_DX * OY_D + OY_N8 * MAP_N, (int32_t)MAP_N * LOGO_SUBPX * OY_D);
+}
+
+/* ---------------- color ---------------- */
+
+static uint16_t shape_color(uint8_t c)
+{
+    switch ((logo_color_t)c) {
+    case LOGO_ICE:    return boot_splash_cfg.ice_color;
+    case LOGO_PURPLE: return boot_splash_cfg.purple_color;
+    case LOGO_RED:    return boot_splash_cfg.red_color;
+    case LOGO_PUPIL:  return boot_splash_cfg.pupil_color;
+    default:          return boot_splash_cfg.ice_color;
+    }
+}
+
+/* Blend fg over bg by a/255, per channel, in host-order RGB565. */
+static uint16_t blend565(uint16_t fg, uint16_t bg, uint8_t a)
+{
+    if (a == 0) return bg;
+    if (a == ALPHA_FULL) return fg;
+    const uint32_t ia = ALPHA_FULL - a;
+    uint32_t r  = (((fg >> 11) & 31u) * a + ((bg >> 11) & 31u) * ia + 127u) / 255u;
+    uint32_t g  = (((fg >> 5) & 63u) * a + ((bg >> 5) & 63u) * ia + 127u) / 255u;
+    uint32_t b  = ((fg & 31u) * a + (bg & 31u) * ia + 127u) / 255u;
+    return (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+/* Effective alpha of a coverage level (0..16) at element alpha a. */
+static uint8_t cov_alpha(uint8_t a, uint8_t cov)
+{
+    const uint32_t n = (uint32_t)a * cov;
+    return (uint8_t)((n + LOGO_SS * LOGO_SS / 2) / (LOGO_SS * LOGO_SS));
+}
+
+static uint16_t fb_get(int x, int y)
+{
+    return lcd_color(framebuffer[(size_t)y * SCREEN_W + x]);
+}
+
+static void fb_put(int x, int y, uint16_t host)
+{
+    framebuffer[(size_t)y * SCREEN_W + x] = lcd_color(host);
+}
+
+/* ---------------- shape tests ---------------- */
+
+typedef struct { int32_t x, y; } qpt_t;
+
+static qpt_t contour_pt(const logo_contour_t* c, int i, int32_t dx)
+{
+    const logo_pt_t* p = &logo_pts[c->first + i];
+    qpt_t r = { (int32_t)p->x + dx, p->y };
+    return r;
+}
+
+/* Even-odd point in polygon over all contours of the shape. */
+static bool fill_hit(const logo_shape_t* s, int32_t px, int32_t py, int32_t dx)
+{
+    bool in = false;
+    for (int ci = 0; ci < s->ncontours; ++ci) {
+        const logo_contour_t* c = &logo_contours[s->contour0 + ci];
+        const int n = c->n;
+        for (int i = 0; i < n; ++i) {
+            const qpt_t a = contour_pt(c, i, dx);
+            const qpt_t b = contour_pt(c, (i + 1) % n, dx);
+            if ((a.y > py) != (b.y > py)) {
+                /* px < a.x + (py - a.y) * (b.x - a.x) / (b.y - a.y), no division */
+                const int64_t lhs = (int64_t)(px - a.x) * (b.y - a.y);
+                const int64_t rhs = (int64_t)(py - a.y) * (b.x - a.x);
+                if (b.y > a.y ? lhs < rhs : lhs > rhs) in = !in;
             }
-            const int64_t ex = px - cx, ey = py - cy;
-            /* ex^2 + ey^2 <= (w_q/2)^2  <=>  4 (ex^2 + ey^2) <= w_q^2 */
-            if (4 * (ex * ex + ey * ey) <= (int64_t)w_q * w_q)
-                fb_line(x, y, x, y, color);
         }
     }
+    return in;
 }
 
-/* Closed outline through the vertices, lines a -> b, stroke width w_q. */
-static void draw_outline(const logo_pt_t* p, int n, int w_q, uint16_t color)
+/* Circle stroke: |dist - r| <= w/2. */
+static bool ring_hit(const logo_shape_t* s, int32_t px, int32_t py, int32_t dx)
 {
-    for (int i = 0; i < n; ++i) {
-        const logo_pt_t* a = &p[i];
-        const logo_pt_t* b = &p[(i + 1) % n];
-        draw_stroke(to_sx(a->x), to_sy(a->y), to_sx(b->x), to_sy(b->y), w_q, color);
+    const int64_t ex = px - ((int32_t)s->cx + dx);
+    const int64_t ey = py - s->cy;
+    const int64_t d2 = ex * ex + ey * ey;
+    const int64_t ro = (int64_t)s->r + s->w / 2;
+    const int64_t ri = (int64_t)s->r - s->w / 2;
+    return d2 <= ro * ro && d2 >= ri * ri;
+}
+
+static bool shape_hit(const logo_shape_t* s, int32_t px, int32_t py, int32_t dx)
+{
+    switch ((logo_kind_t)s->kind) {
+    case LOGO_FILL: return fill_hit(s, px, py, dx);
+    case LOGO_RING: return ring_hit(s, px, py, dx);
+    default:        return false;
     }
 }
 
-/* Even-odd fill of a closed polygon with horizontal fb_line spans. Each row
-   is sampled at its center. Coordinates in quarter pixels of the screen. */
-static void fill_polygon(const logo_pt_t* p, int n, uint16_t color)
+/* Shape bounding box in Q units, padded by one SVG unit. */
+static void shape_bbox(const logo_shape_t* s, int32_t dx, int32_t* x0, int32_t* y0, int32_t* x1, int32_t* y1)
 {
-    if (n < 3 || n > LOGO_POLY_MAX_PTS) {
-        ESP_LOGE(TAG, "polygon of %d points not drawn", n);
+    const int32_t pad = LOGO_Q;
+    if (s->kind == LOGO_RING) {
+        const int32_t R = s->r + (s->w + 1) / 2;
+        *x0 = (int32_t)s->cx + dx - R - pad; *x1 = (int32_t)s->cx + dx + R + pad;
+        *y0 = (int32_t)s->cy - R - pad;      *y1 = (int32_t)s->cy + R + pad;
         return;
     }
-    int y_lo = to_sy(p[0].y), y_hi = y_lo;
-    for (int i = 1; i < n; ++i) {
-        const int y = to_sy(p[i].y);
-        if (y < y_lo) y_lo = y;
-        if (y > y_hi) y_hi = y;
+    int32_t bx0 = INT32_MAX, by0 = INT32_MAX, bx1 = INT32_MIN, by1 = INT32_MIN;
+    for (int ci = 0; ci < s->ncontours; ++ci) {
+        const logo_contour_t* c = &logo_contours[s->contour0 + ci];
+        for (int i = 0; i < c->n; ++i) {
+            const qpt_t p = contour_pt(c, i, dx);
+            if (p.x < bx0) bx0 = p.x;
+            if (p.x > bx1) bx1 = p.x;
+            if (p.y < by0) by0 = p.y;
+            if (p.y > by1) by1 = p.y;
+        }
     }
-    for (int y = y_lo; y <= y_hi; ++y) {
-        const int ys = y * LOGO_Q + LOGO_Q_HALF;
-        int xs[LOGO_POLY_MAX_CROSS];
-        int nx = 0;
-        for (int i = 0; i < n; ++i) {
-            const logo_pt_t* a = &p[i];
-            const logo_pt_t* b = &p[(i + 1) % n];
-            const int ay = to_sy(a->y) * LOGO_Q + LOGO_Q_HALF;
-            const int by = to_sy(b->y) * LOGO_Q + LOGO_Q_HALF;
-            if ((ay <= ys && by > ys) || (by <= ys && ay > ys)) {
-                const int ax = to_sx(a->x) * LOGO_Q;
-                const int bx = to_sx(b->x) * LOGO_Q;
-                if (nx < LOGO_POLY_MAX_CROSS)
-                    xs[nx++] = ax + (bx - ax) * (ys - ay) / (by - ay);
+    *x0 = bx0 - pad; *y0 = by0 - pad; *x1 = bx1 + pad; *y1 = by1 + pad;
+}
+
+/* ---------------- coverage rasterizer ---------------- */
+
+/* Rail wipe limits in Q units, set per frame. */
+typedef struct {
+    bool    rails;        /* apply the wipe (only rail shapes) */
+    int32_t left_edge;    /* left part visible for x >= left_edge */
+    int32_t right_edge;   /* right part visible for x <= right_edge */
+    uint8_t wipe_j;
+} rail_clip_t;
+
+static bool rail_visible(const rail_clip_t* rc, int32_t qx)
+{
+    if (!rc->rails) return true;
+    if (rc->wipe_j == 0) return false;
+    if (qx < LOGO_CX_Q) return qx >= rc->left_edge;
+    return qx <= rc->right_edge;
+}
+
+/* Coverage 0..16 of pixel (x, y) by shape s. */
+static uint8_t pixel_coverage(const logo_shape_t* s, int x, int y, int32_t dx, const rail_clip_t* rc)
+{
+    uint8_t cov = 0;
+    for (int j = 0; j < LOGO_SS; ++j) {
+        const int32_t qy = sub_to_qy(y * LOGO_SUBPX + 2 * j + 1);
+        for (int i = 0; i < LOGO_SS; ++i) {
+            const int32_t qx = sub_to_qx(x * LOGO_SUBPX + 2 * i + 1);
+            if (!rail_visible(rc, qx)) continue;
+            if (shape_hit(s, qx, qy, dx)) ++cov;
+        }
+    }
+    return cov;
+}
+
+/* Screen pixel range covering Q range [q0, q1], clipped to the screen. */
+static void screen_span(int32_t q0, int32_t q1, bool vertical, int limit, int* p0, int* p1)
+{
+    int a = vertical ? qy_to_px_floor(q0) : qx_to_px_floor(q0);
+    int b = vertical ? qy_to_px_floor(q1) : qx_to_px_floor(q1);
+    *p0 = a - 1 < 0 ? 0 : a - 1;
+    *p1 = b + 1 > limit - 1 ? limit - 1 : b + 1;
+}
+
+/* Draw shape s blended over the framebuffer with alpha a. */
+static void draw_shape_fb(const logo_shape_t* s, int32_t dx, uint8_t a, const rail_clip_t* rc)
+{
+    if (a == 0) return;
+    int32_t qx0, qy0, qx1, qy1;
+    shape_bbox(s, dx, &qx0, &qy0, &qx1, &qy1);
+    int x0, x1, y0, y1;
+    screen_span(qx0, qx1, false, SCREEN_W, &x0, &x1);
+    screen_span(qy0, qy1, true, SCREEN_H, &y0, &y1);
+    const uint16_t col = shape_color(s->color);
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            const uint8_t cov = pixel_coverage(s, x, y, dx, rc);
+            if (cov) fb_put(x, y, blend565(col, fb_get(x, y), cov_alpha(a, cov)));
+        }
+    }
+}
+
+/* Composite shape s into the emblem scratch at full opacity. */
+static void draw_shape_emblem(const logo_shape_t* s, int32_t dx)
+{
+    static const rail_clip_t no_clip = { false, 0, 0, 0 };
+    int32_t qx0, qy0, qx1, qy1;
+    shape_bbox(s, dx, &qx0, &qy0, &qx1, &qy1);
+    int x0, x1, y0, y1;
+    screen_span(qx0, qx1, false, SCREEN_W, &x0, &x1);
+    screen_span(qy0, qy1, true, SCREEN_H, &y0, &y1);
+    const uint16_t col = shape_color(s->color);
+    for (int y = y0; y <= y1; ++y) {
+        const int sy = y - s_emb_y0;
+        if (sy < 0 || sy >= EMBLEM_SCRATCH_H) continue;
+        for (int x = x0; x <= x1; ++x) {
+            const int sx = x - s_emb_x0;
+            if (sx < 0 || sx >= EMBLEM_SCRATCH_W) continue;
+            const uint8_t cov = pixel_coverage(s, x, y, dx, &no_clip);
+            if (!cov) continue;
+            uint8_t* pc = &s_emb_cov[sy][sx];
+            if (*pc == 0) {
+                s_emb_color[sy][sx] = col;
+                *pc = cov;
+            } else {
+                s_emb_color[sy][sx] = blend565(col, s_emb_color[sy][sx], cov_alpha(ALPHA_FULL, cov));
+                const uint32_t merged = *pc + cov - ((uint32_t)*pc * cov + 8u) / 16u;
+                *pc = (uint8_t)(merged > 16u ? 16u : merged);
             }
         }
-        for (int i = 1; i < nx; ++i) {          /* insertion sort, nx is small */
-            const int v = xs[i];
-            int j = i - 1;
-            while (j >= 0 && xs[j] > v) { xs[j + 1] = xs[j]; --j; }
-            xs[j + 1] = v;
-        }
-        for (int i = 0; i + 1 < nx; i += 2) {
-            const int x0 = (xs[i] + LOGO_Q_HALF) / LOGO_Q;
-            const int x1 = (xs[i + 1] - LOGO_Q_HALF) / LOGO_Q;
-            if (x1 >= x0) fb_line(x0, y, x1, y, color);
+    }
+}
+
+/* Render the emblem at dx into the scratch, then blend it over the
+   framebuffer with alpha a. Group opacity: parts overlap each other. */
+static void draw_emblem(int32_t dx, uint8_t a)
+{
+    if (a == 0) return;
+    const int32_t R = LOGO_EMBLEM_R_Q + LOGO_Q;
+    int x0, x1, y0, y1;
+    screen_span(LOGO_CX_Q + dx - R, LOGO_CX_Q + dx + R, false, SCREEN_W, &x0, &x1);
+    screen_span(LOGO_CY_Q - R, LOGO_CY_Q + R, true, SCREEN_H, &y0, &y1);
+    if (x0 > 0) --x0;
+    if (y0 > 0) --y0;
+    s_emb_x0 = x0;
+    s_emb_y0 = y0;
+    if (x1 - x0 + 1 > EMBLEM_SCRATCH_W || y1 - y0 + 1 > EMBLEM_SCRATCH_H) {
+        ESP_LOGE(TAG, "emblem scratch too small");
+        return;
+    }
+    memset(s_emb_cov, 0, sizeof(s_emb_cov));
+    for (int i = 0; i < LOGO_SHAPE_COUNT; ++i)
+        if (logo_shapes[i].group == LOGO_G_EMBLEM)
+            draw_shape_emblem(&logo_shapes[i], dx);
+
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            const uint8_t cov = s_emb_cov[y - y0][x - x0];
+            if (cov) fb_put(x, y, blend565(s_emb_color[y - y0][x - x0], fb_get(x, y), cov_alpha(a, cov)));
         }
     }
 }
 
-static void draw_eye(const logo_eye_t* e)
+/* ---------------- frame composition ---------------- */
+
+/* The version placeholder: the # outline when version_text is "#", otherwise
+   the text in the 6x8 font, placed where the # sits. */
+/* TODO: unfuck this — boot stays on plain fb_draw_text, not a text block. */
+static void draw_version(uint8_t a)
 {
-    draw_outline(e->frame, e->frame_n, LOGO_FRAME_W_Q, boot_splash_cfg.frame_color);
-    fb_circle(to_sx(e->iris.x), to_sy(e->iris.y), q_to_px(LOGO_IRIS_R_Q),
-              plain, boot_splash_cfg.iris_color, boot_splash_cfg.iris_color);
-    fill_polygon(e->star, e->star_n, boot_splash_cfg.star_color);
+    const char* v = boot_splash_cfg.version_text;
+    if (!v || !v[0]) return;
+    if (strcmp(v, "#") == 0) {
+        static const rail_clip_t no_clip = { false, 0, 0, 0 };
+        for (int i = 0; i < LOGO_SHAPE_COUNT; ++i)
+            if (logo_shapes[i].group == LOGO_G_HASH)
+                draw_shape_fb(&logo_shapes[i], 0, a, &no_clip);
+        return;
+    }
+    /* Other text: 6x8 font at size 1, baseline near the # baseline. */
+    const logo_shape_t* h = NULL;
+    for (int i = 0; i < LOGO_SHAPE_COUNT; ++i)
+        if (logo_shapes[i].group == LOGO_G_HASH) h = &logo_shapes[i];
+    if (!h) return;
+    int32_t qx0, qy0, qx1, qy1;
+    shape_bbox(h, 0, &qx0, &qy0, &qx1, &qy1);
+    fb_text_style_t st = fb_text_style(ft_AVR_classic_6x8, blend565(boot_splash_cfg.purple_color,
+                                                                   boot_splash_cfg.bg_color, a));
+    st.size = 1;
+    st.draw_bg = false;
+    fb_draw_text(qx_to_px_floor(qx0 + LOGO_Q), qy_to_px_floor(qy1 - LOGO_Q) - 8, v, &st);
 }
 
-/* One centered line of the 6x8 font on the background. */
-/* TODO: unfuck this — boot stays on plain fb_draw_text, not a text block. */
-static void draw_centered(int y, const char* s, uint16_t color, uint8_t size)
+/* Draw one frame state over a background cleared to bg_color. */
+static void compose(const splash_frame_t* f)
 {
-    fb_text_style_t st = fb_text_style(ft_AVR_classic_6x8, color);
-    st.size = size;
-    st.draw_bg = true;
-    st.bg_color = boot_splash_cfg.bg_color;
-    const int w = fb_text_width(ft_AVR_classic_6x8, st.angle, s, strlen(s)) * size;
-    fb_draw_text((SCREEN_W - w) / 2, y, s, &st);
+    static const rail_clip_t no_clip = { false, 0, 0, 0 };
+    fb_clear(boot_splash_cfg.bg_color);
+
+    /* rails and traces, behind everything */
+    if (f->rails && f->wipe_j) {
+        rail_clip_t rc = { true, 0, 0, f->wipe_j };
+        rc.left_edge = LOGO_WIPE_L0_Q - ((int32_t)LOGO_WIPE_LD_Q * f->wipe_j) / RAIL_WIPE_STEPS;
+        rc.right_edge = LOGO_CX_Q + ((int32_t)LOGO_WIPE_RD_Q * f->wipe_j) / RAIL_WIPE_STEPS;
+        for (int i = 0; i < LOGO_SHAPE_COUNT; ++i)
+            if (logo_shapes[i].group == LOGO_G_RAIL)
+                draw_shape_fb(&logo_shapes[i], 0, f->rails, &rc);
+    }
+
+    static const uint8_t letter_group[LETTER_COUNT] = { LOGO_G_I1, LOGO_G_R, LOGO_G_I2, LOGO_G_A };
+    for (int k = 0; k < LETTER_COUNT; ++k) {
+        if (!f->letter[k]) continue;
+        for (int i = 0; i < LOGO_SHAPE_COUNT; ++i)
+            if (logo_shapes[i].group == letter_group[k])
+                draw_shape_fb(&logo_shapes[i], 0, f->letter[k], &no_clip);
+    }
+
+    if (f->side) {
+        for (int i = 0; i < LOGO_SHAPE_COUNT; ++i)
+            if (logo_shapes[i].group == LOGO_G_SIDE)
+                draw_shape_fb(&logo_shapes[i], 0, f->side, &no_clip);
+        draw_version(f->side);
+    }
+
+    draw_emblem(f->emblem_dx_q, f->emblem);
 }
+
+/* Final lockup at full alpha. */
+static splash_frame_t final_frame(void)
+{
+    splash_frame_t f = { ALPHA_FULL, 0, ALPHA_FULL, RAIL_WIPE_STEPS,
+                         { ALPHA_FULL, ALPHA_FULL, ALPHA_FULL, ALPHA_FULL }, ALPHA_FULL };
+    return f;
+}
+
+/* round(255 * num / den) */
+static uint8_t alpha_ratio(int num, int den)
+{
+    if (num <= 0) return 0;
+    if (num >= den) return ALPHA_FULL;
+    return (uint8_t)((ALPHA_FULL * num + den / 2) / den);
+}
+
+typedef enum {
+    SPLASH_P_FADEIN = 0,   /* 1: emblem fades in, centered */
+    SPLASH_P_HOLD1,        /* 2: centered hold */
+    SPLASH_P_SLIDE,        /* 3: horizontal slide into the O slot */
+    SPLASH_P_RAILS,        /* 4: rail wipe */
+    SPLASH_P_IRIA,         /* 5: I R I A fade in */
+    SPLASH_P_SIDE,         /* 6: V, # and OS fade in */
+    SPLASH_P_HOLD2,        /* 7: full lockup hold */
+    SPLASH_P_FADEOUT,      /* 8: fade out to the background */
+    SPLASH_P_GAP,          /* 8b: background gap */
+    SPLASH_P_COUNT
+} splash_phase_t;
+
+/* Last frame of each phase, indexed by splash_phase_t. */
+static const uint8_t phase_last[SPLASH_P_COUNT] = {
+    ANIM_FADEIN_LAST, ANIM_HOLD1_LAST, ANIM_SLIDE_LAST, ANIM_RAILS_LAST, ANIM_IRIA_LAST,
+    ANIM_SIDE_LAST, ANIM_HOLD2_LAST, ANIM_FADEOUT_LAST, ANIM_LAST
+};
+
+static splash_phase_t phase_of(int n)
+{
+    int p = 0;
+    while (p < SPLASH_P_GAP && n > phase_last[p]) ++p;
+    return (splash_phase_t)p;
+}
+
+/* Storyboard state for frame n, 0..ANIM_LAST. */
+static splash_frame_t frame_state(int n)
+{
+    splash_frame_t f = { 0, LOGO_CENTER_CX_Q - LOGO_CX_Q, 0, 0, { 0, 0, 0, 0 }, 0 };
+    const splash_phase_t ph = phase_of(n);
+
+    /* Everything drawn before a phase stays at full alpha from then on. */
+    if (ph >= SPLASH_P_HOLD1) f.emblem = ALPHA_FULL;
+    if (ph >= SPLASH_P_RAILS) f.emblem_dx_q = 0;
+    if (ph >= SPLASH_P_IRIA) { f.rails = ALPHA_FULL; f.wipe_j = RAIL_WIPE_STEPS; }
+    if (ph >= SPLASH_P_SIDE)
+        for (int k = 0; k < LETTER_COUNT; ++k) f.letter[k] = ALPHA_FULL;
+    if (ph >= SPLASH_P_HOLD2) f.side = ALPHA_FULL;
+
+    switch (ph) {
+    case SPLASH_P_FADEIN:
+        f.emblem = alpha_ratio(n - ANIM_FADEIN_FIRST, FADEIN_STEPS);
+        break;
+    case SPLASH_P_HOLD1:
+        break;
+    case SPLASH_P_SLIDE:
+        f.emblem_dx_q = logo_slide_dx_q[n - ANIM_SLIDE_FIRST];
+        break;
+    case SPLASH_P_RAILS:
+        f.rails = ALPHA_FULL;
+        f.wipe_j = (uint8_t)(n - ANIM_RAILS_FIRST + 1);
+        break;
+    case SPLASH_P_IRIA:
+        for (int k = 0; k < LETTER_COUNT; ++k) {
+            const int step = n - (ANIM_IRIA_FIRST + LETTER_STAGGER * k) + 1;
+            f.letter[k] = alpha_ratio(step, FADE_STEPS);
+        }
+        break;
+    case SPLASH_P_SIDE:
+        f.side = alpha_ratio(n - ANIM_SIDE_FIRST + 1, FADE_STEPS);
+        break;
+    case SPLASH_P_HOLD2:
+        break;
+    case SPLASH_P_FADEOUT: {
+        const uint8_t a = alpha_ratio(ANIM_FADEOUT_LAST - n, FADE_STEPS);
+        f.emblem = a;
+        f.rails = a;
+        for (int k = 0; k < LETTER_COUNT; ++k) f.letter[k] = a;
+        f.side = a;
+        break;
+    }
+    case SPLASH_P_GAP:
+    case SPLASH_P_COUNT:
+    default:
+        memset(&f, 0, sizeof(f));
+        break;
+    }
+    return f;
+}
+
+static bool frame_equal(const splash_frame_t* a, const splash_frame_t* b)
+{
+    return memcmp(a, b, sizeof(*a)) == 0;
+}
+
+/* ---------------- public ---------------- */
 
 esp_err_t boot_splash_draw(void)
 {
@@ -291,30 +571,43 @@ esp_err_t boot_splash_draw(void)
         ESP_LOGE(TAG, "framebuffer not allocated");
         return ESP_ERR_INVALID_STATE;
     }
-    s_ox = (SCREEN_W - LOGO_BOX_PX) / 2;       /* centered horizontally */
-    s_oy = boot_splash_cfg.logo_y;
+    const splash_frame_t f = final_frame();
+    compose(&f);
+    return refreshScreen();
+}
 
-    fb_clear(boot_splash_cfg.bg_color);
-    draw_centered(boot_splash_cfg.maker_y, boot_splash_cfg.maker,
-                  boot_splash_cfg.maker_color, boot_splash_cfg.maker_size);
-
-    draw_ring(LOGO_RING_OUTER_R_Q, LOGO_RING_OUTER_W_Q, boot_splash_cfg.ring_outer_color);
-    draw_ring(LOGO_RING_INNER_R_Q, LOGO_RING_INNER_W_Q, boot_splash_cfg.ring_inner_color);
-    for (size_t i = 0; i < LOGO_EYE_COUNT; ++i)
-        draw_eye(&logo_eyes[i]);
-
-    draw_centered(boot_splash_cfg.version_y, boot_splash_cfg.version_line,
-                  boot_splash_cfg.text_color, boot_splash_cfg.version_size);
-    draw_centered(boot_splash_cfg.date_y, boot_splash_cfg.release_date,
-                  boot_splash_cfg.text_color, boot_splash_cfg.date_size);
+/* Render frame n unless it is the same picture as frame n - 1. */
+static esp_err_t show_frame(int n, const splash_frame_t* prev, splash_frame_t* cur)
+{
+    *cur = frame_state(n);
+    if (n > 0 && frame_equal(prev, cur)) return ESP_OK;
+    compose(cur);
     return refreshScreen();
 }
 
 esp_err_t boot_splash_show(void)
 {
-    esp_err_t err = boot_splash_draw();
-    if (err != ESP_OK) return err;
-    if (boot_splash_cfg.hold_ms)
-        vTaskDelay(pdMS_TO_TICKS(boot_splash_cfg.hold_ms));
+    if (!fb_ready()) {
+        ESP_LOGE(TAG, "framebuffer not allocated");
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (!boot_splash_cfg.animate) {
+        esp_err_t err = boot_splash_draw();
+        if (err != ESP_OK) return err;
+        if (boot_splash_cfg.hold_ms)
+            vTaskDelay(pdMS_TO_TICKS(boot_splash_cfg.hold_ms));
+        return ESP_OK;
+    }
+
+    const int last = boot_splash_cfg.fade_out ? ANIM_LAST : ANIM_HOLD2_LAST;
+    TickType_t next = xTaskGetTickCount();
+    splash_frame_t prev, cur;
+    memset(&prev, 0, sizeof(prev));
+    for (int n = 0; n <= last; ++n) {
+        esp_err_t err = show_frame(n, &prev, &cur);
+        if (err != ESP_OK) return err;
+        prev = cur;
+        vTaskDelayUntil(&next, pdMS_TO_TICKS(boot_splash_cfg.frame_ms));
+    }
     return ESP_OK;
 }
