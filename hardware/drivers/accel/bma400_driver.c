@@ -345,6 +345,30 @@ esp_err_t bma400_read_int_status(bma400_dev_t *dev, uint8_t *status)
     return rd_reg(dev, BMA400_REG_INT_STAT0, status);
 }
 
+esp_err_t bma400_step_counter_on(bma400_dev_t *dev)
+{
+    uint8_t cfg = 0;
+    esp_err_t err;
+    if (!dev || !dev->i2c_dev) return ESP_ERR_INVALID_ARG;
+    if (dev->state == BMA400_STATE_SLEEP || dev->state == BMA400_STATE_UNINIT)
+        return ESP_ERR_INVALID_STATE;
+    err = rd_reg(dev, BMA400_REG_INT_CONFIG1, &cfg);
+    if (err != ESP_OK) return err;
+    if (cfg & BMA400_STEP_INT_EN) return ESP_OK;
+    return wr_reg(dev, BMA400_REG_INT_CONFIG1, (uint8_t)(cfg | BMA400_STEP_INT_EN));
+}
+
+esp_err_t bma400_step_count(bma400_dev_t *dev, uint32_t *steps)
+{
+    uint8_t b[3];
+    esp_err_t err;
+    if (!dev || !steps || !dev->i2c_dev) return ESP_ERR_INVALID_ARG;
+    err = rd_burst(dev, BMA400_REG_STEP_CNT_0, b, 3);
+    if (err != ESP_OK) return err;
+    *steps = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16);
+    return ESP_OK;
+}
+
 const char *bma400_state_str(bma400_state_t s)
 {
     switch (s) {

@@ -9,6 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_task_wdt.h"
+#include "motion_svc.h"
 
 #if __has_include("esp_wifi.h")
 #include "esp_wifi.h"
@@ -49,7 +50,9 @@ esp_err_t wake_sleep_if_idle(void)
     ESP_LOGI(TAG, "light sleep");
     esp_task_wdt_delete(NULL);
     apps_pause_sleepable(1);
+    int parked = motion_sleep_enter() == ESP_OK;
     e = esp_light_sleep_start();
+    if (parked) motion_sleep_leave();
     apps_pause_sleepable(0);
     esp_task_wdt_add(NULL);
     if (e == ESP_ERR_SLEEP_REJECT) {

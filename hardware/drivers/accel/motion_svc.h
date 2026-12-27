@@ -5,7 +5,9 @@
  * are one sample stream. Apps should not each poll the chip.
  * How: a task reads at 25 Hz. Magnitude minus gravity is the step signal.
  * A peak above a threshold with a quiet gap is a step.
- * Connection: input system can read motion_get. Health can read steps.
+ * The gap is 250 ms, so the cap is 4 steps in one second.
+ * Light sleep freezes this task. motion_sleep_enter/leave hand the
+ * gap to the chip's own counter, which keeps running.
  */
 #include "esp_err.h"
 #include <stdint.h>
@@ -33,6 +35,11 @@ esp_err_t motion_start(void);
 void      motion_get(motion_snap_t* out);
 uint32_t  motion_steps(void);
 const char* motion_up_str(motion_up_t u);
+
+/* Park the poller, drop the chip to low-power, remember its step count.
+   After light sleep, motion_sleep_leave adds what the chip counted. */
+esp_err_t motion_sleep_enter(void);
+esp_err_t motion_sleep_leave(void);
 
 /* Lock holds the rate and range. A set while locked returns INVALID_STATE
    unless you hold the lock. Unlock releases it. */

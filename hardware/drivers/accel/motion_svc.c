@@ -39,13 +39,23 @@ static int period_for(int hz) {
 /*
  * 25 Hz poll. Gravity is a slow average of the vector. The step signal
  * is the magnitude of (sample - gravity). A peak over 0.15 g, then a
- * drop, with at least 300 ms since the last step, counts as one.
+ * drop, with at least 250 ms since the last step, counts as one.
+ * 250 ms is 4 steps in one second. A sprint is about that. Faster is
+ * the same foot counted twice.
  * Orientation is the axis with the largest gravity component.
+ * Light sleep freezes this loop. The chip's counter covers that gap.
  */
 static const char* TAG = "motion";
 static bma400_dev_t s_dev;
 static motion_snap_t s_snap;
 static int s_run;
+static volatile int s_hold;
+static int s_parked;
+static int s_chip_steps;
+static uint32_t s_chip_mark;
+
+/* 4 steps in one second. A sprint is about that. */
+static const int STEP_MIN_GAP_MS = 250;
 
 static float mag(float x, float y, float z) { return sqrtf(x*x + y*y + z*z); }
 
@@ -76,6 +86,10 @@ static void task(void* arg) {
     TickType_t last_step = 0;
     while (s_run) {
         bma400_g_t g;
+        if (s_hold) {
+            vTaskDelay(pdMS_TO_TICKS(s_period_ms));
+            continue;
+        }
         if (bma400_read_g(&s_dev, &g) != ESP_OK) {
             vTaskDelay(pdMS_TO_TICKS(40));
             continue;
@@ -91,7 +105,7 @@ static void task(void* arg) {
         if (!rising && lin > 0.15f && prev < 0.15f) rising = 1;
         if (rising && lin < 0.08f) {
             TickType_t now = xTaskGetTickCount();
-            if ((now - last_step) > pdMS_TO_TICKS(300)) {
+            if ((now - last_step) >= pdMS_TO_TICKS(STEP_MIN_GAP_MS)) {
                 s_snap.steps++;
                 last_step = now;
             }
@@ -121,8 +135,54 @@ esp_err_t motion_start(void) {
     memset(&s_snap, 0, sizeof(s_snap));
     s_run = 1;
     xTaskCreate(task, "motion", 3072, NULL, 3, NULL);
+    if (bma400_step_counter_on(&s_dev) == ESP_OK) s_chip_steps = 1;
+    else ESP_LOGW(TAG, "chip step counter off; light sleep will drop steps");
     ESP_LOGI(TAG, "started");
     return ESP_OK;
+}
+
+esp_err_t motion_sleep_enter(void)
+{
+    int wait_ms;
+    esp_err_t err;
+    if (!s_run || !s_chip_steps) return ESP_ERR_INVALID_STATE;
+    if (s_parked) return ESP_OK;
+    s_hold = 1;
+    /* The poller may be inside one read. Wait it out before changing mode. */
+    wait_ms = s_period_ms * 2;
+    if (wait_ms < 40) wait_ms = 40;
+    vTaskDelay(pdMS_TO_TICKS(wait_ms));
+    err = bma400_step_count(&s_dev, &s_chip_mark);
+    if (err != ESP_OK) {
+        s_hold = 0;
+        return err;
+    }
+    err = bma400_set_mode(&s_dev, BMA400_STATE_LOW_POWER);
+    if (err != ESP_OK) {
+        s_hold = 0;
+        return err;
+    }
+    s_parked = 1;
+    ESP_LOGI(TAG, "parked, chip steps %u", (unsigned)s_chip_mark);
+    return ESP_OK;
+}
+
+esp_err_t motion_sleep_leave(void)
+{
+    uint32_t now = 0;
+    uint32_t delta;
+    esp_err_t err;
+    if (!s_parked) return ESP_ERR_INVALID_STATE;
+    err = bma400_step_count(&s_dev, &now);
+    if (err == ESP_OK) {
+        delta = (now - s_chip_mark) & 0x00FFFFFFu;
+        s_snap.steps += delta;
+        ESP_LOGI(TAG, "sleep added %u steps", (unsigned)delta);
+    }
+    bma400_set_mode(&s_dev, BMA400_STATE_NORMAL);
+    s_parked = 0;
+    s_hold = 0;
+    return err;
 }
 
 void motion_get(motion_snap_t* out) { if (out) *out = s_snap; }

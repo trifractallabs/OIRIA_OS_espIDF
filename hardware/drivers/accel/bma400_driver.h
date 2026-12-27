@@ -21,6 +21,9 @@
 #define BMA400_REG_STATUS           0x03
 #define BMA400_REG_ACC_X_LSB        0x04
 #define BMA400_REG_TEMP             0x11
+#define BMA400_REG_STEP_CNT_0       0x15
+#define BMA400_REG_STEP_STAT        0x18
+#define BMA400_STEP_INT_EN          (1 << 0)  /* INT_CONFIG1.step_int_en */
 #define BMA400_REG_INT_STAT0        0x0E
 #define BMA400_REG_ACC_CONFIG0      0x19
 #define BMA400_REG_ACC_CONFIG1      0x1A
@@ -186,6 +189,11 @@ esp_err_t bma400_read_temperature(bma400_dev_t *dev, float *temp_c);
  * Read INT_STAT0 and clear by reading (BMA400 clears on read for most sources).
  */
 esp_err_t bma400_read_int_status(bma400_dev_t *dev, uint8_t *status);
+
+/* The chip counts steps by itself in normal and low-power mode.
+   Sleep mode stops it. The 24-bit total is in STEP_CNT_0..2. */
+esp_err_t bma400_step_counter_on(bma400_dev_t *dev);
+esp_err_t bma400_step_count(bma400_dev_t *dev, uint32_t *steps);
 
 const char *bma400_state_str(bma400_state_t s);
 
