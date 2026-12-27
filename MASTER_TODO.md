@@ -11,6 +11,7 @@ The rest of the project list was already in other files. Those are the source. T
 | [ashtodo.md](ashtodo.md) | Things only you can do: exFAT, LittleFS, ext4 write, USB MSC, the first panel run, sdkconfig. |
 | [BOARD_REVISION_TODO.md](BOARD_REVISION_TODO.md) | The next board: battery sense, charge pins, USB-C flip, temp sensor, protection, expansion port. |
 | [assetfinderlocations.md](assetfinderlocations.md) | Where to get fonts and icons. Not a task list. |
+| [todo_suggested_apps.md](todo_suggested_apps.md) | Stock apps from Flipper, Apple Watch, and Galaxy Watch. Name, what it does, and whether this watch should bother. |
 
 Those open items are the old prerequisite list. The order is:
 
