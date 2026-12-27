@@ -1,4 +1,5 @@
 #include "cst816.h"
+#include "i2c_bus.h"
 #include "esp_log.h"
 #include "esp_check.h"
 #include "freertos/FreeRTOS.h"
@@ -129,4 +130,28 @@ void cst816_deinit(cst816_dev_t* d)
     if (!d) return;
     if (d->i2c) i2c_master_bus_rm_device(d->i2c);
     free(d);
+}
+
+esp_err_t probe_cst816(void* ctx)
+{
+    i2c_master_bus_handle_t bus;
+    cst816_cfg_t cfg;
+    cst816_dev_t* dev = NULL;
+    uint8_t id = 0;
+    esp_err_t err;
+    (void)ctx;
+    bus = i2c_bus_get();
+    if (!bus) return ESP_ERR_NOT_FINISHED;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.bus = bus;
+    cfg.rst = GPIO_NUM_NC;
+    cfg.irq = GPIO_NUM_NC;
+    cfg.speed_hz = 100000;
+    err = cst816_init(&cfg, &dev);
+    if (err != ESP_OK) return err;
+    err = cst816_read_id(dev, &id);
+    cst816_deinit(dev);
+    if (err != ESP_OK) return ESP_ERR_NOT_FOUND;
+    if (id != 0xB4 && id != 0xB5 && id != 0xB6) return ESP_ERR_NOT_FOUND;
+    return ESP_OK;
 }

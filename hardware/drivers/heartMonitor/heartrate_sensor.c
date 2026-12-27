@@ -56,6 +56,8 @@ esp_err_t max30102_init(max30102_dev_t *dev,
     err = rd(dev, MAX30102_REG_PART_ID, &part, 1);
     if (err != ESP_OK || part != MAX30102_PART_ID) {
         ESP_LOGE(TAG, "part id 0x%02x (want 0x15)", part);
+        i2c_master_bus_rm_device(dev->i2c);
+        dev->i2c = NULL;
         return ESP_ERR_NOT_FOUND;
     }
 
@@ -66,6 +68,22 @@ esp_err_t max30102_init(max30102_dev_t *dev,
     dev->state = MAX30102_STATE_SLEEP;
     ESP_LOGI(TAG, "MAX30102 up, part=0x%02x", part);
     return ESP_OK;
+}
+
+esp_err_t probe_max30102(void* ctx)
+{
+    i2c_master_bus_handle_t bus;
+    max30102_dev_t dev;
+    esp_err_t err;
+    (void)ctx;
+    bus = i2c_bus_get();
+    if (!bus) return ESP_ERR_NOT_FINISHED;
+    err = max30102_init(&dev, bus, GPIO_NUM_NC);
+    if (dev.i2c) {
+        i2c_master_bus_rm_device(dev.i2c);
+        dev.i2c = NULL;
+    }
+    return err;
 }
 
 esp_err_t max30102_shutdown(max30102_dev_t *dev)

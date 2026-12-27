@@ -118,6 +118,9 @@ esp_err_t bma400_init(bma400_dev_t *dev,
                       gpio_num_t int1,
                       gpio_num_t int2);
 
+/* Whoami only. Removes the bus device so motion_start can init it. */
+esp_err_t probe_bma400(void* ctx);
+
 /**
  * State-machine transition. Sleep / low-power / normal.
  * Low-power is fixed 25 Hz; normal uses the configured ODR.

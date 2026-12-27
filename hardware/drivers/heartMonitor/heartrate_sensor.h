@@ -83,6 +83,9 @@ esp_err_t max30102_init(max30102_dev_t *dev,
                         i2c_master_bus_handle_t bus,
                         gpio_num_t int_pin);
 
+/* Part id 0x15. Removes the bus device so a later init can take it. */
+esp_err_t probe_max30102(void* ctx);
+
 esp_err_t max30102_set_mode(max30102_dev_t *dev, max30102_state_t mode);
 esp_err_t max30102_shutdown(max30102_dev_t *dev);
 

@@ -4,7 +4,7 @@
  * Why: BOM compass. Heading for a watch and for a tool that needs orientation.
  * How: state machine. Probe checks whoami. Read returns x/y/z when ready.
  * Connection: hrs_ist8310.h. Absent is degraded.
- * Stub: read returns NOT_SUPPORTED until the bus is owned.
+ * Probe keeps the device. Read returns x/y/z when the whoami matched.
  */
 #include "esp_err.h"
 #include "dev_sm.h"

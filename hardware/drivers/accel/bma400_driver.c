@@ -1,4 +1,5 @@
 #include "bma400_driver.h"
+#include "i2c_bus.h"
 #include "ulp/wake_bits.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
@@ -125,6 +126,21 @@ esp_err_t bma400_init(bma400_dev_t *dev,
     dev->state = BMA400_STATE_SLEEP;
     ESP_LOGI(TAG, "init ok, state=SLEEP");
     return ESP_OK;
+}
+
+esp_err_t probe_bma400(void* ctx)
+{
+    i2c_master_bus_handle_t bus;
+    i2c_master_dev_handle_t dev = NULL;
+    esp_err_t err;
+    (void)ctx;
+    bus = i2c_bus_get();
+    if (!bus) return ESP_ERR_NOT_FINISHED;
+    err = probe_addr(bus, BMA400_I2C_ADDR_SDO_LOW, &dev);
+    if (err != ESP_OK)
+        err = probe_addr(bus, BMA400_I2C_ADDR_SDO_HIGH, &dev);
+    if (dev) i2c_master_bus_rm_device(dev);
+    return err == ESP_OK ? ESP_OK : ESP_ERR_NOT_FOUND;
 }
 
 esp_err_t bma400_soft_reset(bma400_dev_t *dev)

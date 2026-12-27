@@ -60,6 +60,9 @@ typedef struct cst816_dev cst816_dev_t;
 /* Adds the device on the bus. Does not require the chip to answer yet. */
 esp_err_t cst816_init(const cst816_cfg_t* cfg, cst816_dev_t** out);
 
+/* Whoami 0xB4, 0xB5, or 0xB6. Drops the bus device so input can init it. */
+esp_err_t probe_cst816(void* ctx);
+
 /* Optional. Some chips fail init if you read the ID too early. */
 esp_err_t cst816_read_id(cst816_dev_t* dev, uint8_t* id);
 
