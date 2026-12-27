@@ -15,6 +15,7 @@
 #include "boot_ui.h"
 #include "boot_splash.h"
 #include "hardware/drivers/abstraction_layers/al_scr.h"
+#include "fitness.h"
 
 /* Existing stage entry points. Declarations only; definitions stay where they are. */
 extern esp_err_t stage_1_encoders(void);
@@ -220,6 +221,7 @@ static void run_state(dplbs_state_t s, dplbs_ctx_t* ctx) {
             motion_start();
             hr_live_init();
             hr_profile_init();
+            fitness_init();
             ble_link_start();
             boot_ui_stage("[HEAVY HW]", "sensors + BLE", true);
             break;
