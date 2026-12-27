@@ -162,13 +162,11 @@ def refuse_unknown(elf: bytes, allowed: set) -> None:
         raise SystemExit("import not in host list: " + ", ".join(bad))
 
 
-if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        raise SystemExit("usage: orp_pack.py app.elf [assets.bin] [Name] [CAP,CAP]")
-    elf = pathlib.Path(sys.argv[1]).read_bytes()
-    assets = pathlib.Path(sys.argv[2]).read_bytes() if len(sys.argv) > 2 and sys.argv[2] else b""
-    name = sys.argv[3] if len(sys.argv) > 3 else "app"
-    cap_arg = sys.argv[4] if len(sys.argv) > 4 else ""
+def write_orp(elf_path, assets_path, name, cap_arg):
+    elf = pathlib.Path(elf_path).read_bytes()
+    assets = b""
+    if assets_path:
+        assets = pathlib.Path(assets_path).read_bytes()
     bits = capability_bits(CAP_HEADER.read_text())
     allowed = host_symbols(SYM_LIST.read_text())
     caps = parse_caps(cap_arg, bits)
@@ -176,5 +174,17 @@ if __name__ == "__main__":
         raise SystemExit("not a Xtensa ELF")
     refuse_unknown(elf, allowed)
     out = pack(elf, assets, name, "0.1", "sera5m", caps, 0)
-    pathlib.Path(name + ".orp").write_bytes(out)
-    print("wrote", name + ".orp", len(out), "caps=0x%x" % caps)
+    dest = pathlib.Path(name + ".orp")
+    dest.write_bytes(out)
+    print("wrote", dest, len(out), "caps=0x%x" % caps)
+    return dest
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        raise SystemExit("usage: orp_pack.py app.elf [assets.bin] [Name] [CAP,CAP]")
+    elf = sys.argv[1]
+    assets = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else ""
+    name = sys.argv[3] if len(sys.argv) > 3 else "app"
+    cap_arg = sys.argv[4] if len(sys.argv) > 4 else ""
+    write_orp(elf, assets, name, cap_arg)

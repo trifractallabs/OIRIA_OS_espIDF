@@ -42,16 +42,16 @@ Catalog: `https://raw.githubusercontent.com/sera5m/oiria-index/main/approved/<na
 
 ## Build
 
-The compiler is the ESP-IDF one for ESP32-S3, after `export.sh`. Host gcc will not pack: the file must be a Xtensa ELF.
+The compiler is the ESP-IDF one for ESP32-S3. Host gcc will not pack: the file must be a Xtensa ELF. The same Python driver runs on Windows and Linux. It looks for `xtensa-esp32s3-elf-gcc` on `PATH`, then under `~/.espressif/tools`. `XTENSA_GCC` overrides that. You do not have to source `export.sh` if the tools directory is the default install.
 
 ```
-desktop/orp_build.sh apps/hello/hello.c hello NEEDS_WINDOW
+python desktop/orp_build.py apps/hello/hello.c hello NEEDS_WINDOW
 ```
 
-That writes `hello.orp` in the repo root. The same bytes are already at `apps/hello/hello.orp` if you are not rebuilding. The fourth argument is an assets file. Caps are comma-separated `AppCapability` names. Leave them off and every checked call returns -1.
+On Linux, `desktop/orp_build.sh` is that same command. It writes `hello.orp` in the repo root. The fourth argument is an assets file. Caps are comma-separated `AppCapability` names. Leave them off and every checked call returns -1.
 
 ```
-desktop/orp_build.sh apps/mine/app.c Mine NEEDS_WINDOW,TAKES_INPUT,USES_SENSOR assets.bin
+python desktop/orp_build.py apps/mine/app.c Mine NEEDS_WINDOW,TAKES_INPUT,USES_SENSOR assets.bin
 ```
 
 The C file includes `os_code/core/rShell/ext_programs/oiria_abi.h` only. It does not include a driver header or an IDF header. Undefined names other than the host list are refused, so libc and libgcc stay out of the import table. Do not call `printf` or `malloc`.
