@@ -54,7 +54,15 @@ On Linux, `desktop/orp_build.sh` is that same command. It writes `hello.orp` in 
 python desktop/orp_build.py apps/mine/app.c Mine NEEDS_WINDOW,TAKES_INPUT,USES_SENSOR assets.bin
 ```
 
-The C file includes `os_code/core/rShell/ext_programs/oiria_abi.h` only. It does not include a driver header or an IDF header. Undefined names other than the host list are refused, so libc and libgcc stay out of the import table. Do not call `printf` or `malloc`.
+A `.cpp`, `.cc`, `.cxx`, or `.C` file is compiled with the Xtensa g++ instead. The subset is what still links with no C++ runtime:
+
+- A class, a namespace, an overload, a reference, a template instantiated in that file, and a stack object whose destructor runs at the end of the scope.
+- The entry must be `extern "C" int entry(...)`. The loader looks up the name `entry`.
+- A global constructor runs from `.init_array` before `entry`, and its destructor runs from `.fini_array` when the package is unloaded. Do not call `oiria_*` from either. That depends on the installed `elf_loader` actually walking those arrays. Stack objects do not.
+
+Not in the subset: exceptions, `dynamic_cast`, `typeid`, `new`, `delete`, a pure virtual, and anything from libstdc++ (`std::string`, `std::vector`, iostream). The packer refuses the runtime symbols those emit. `apps/hello/hello.cpp` is the small example. Not run on the chip from this tree.
+
+The C or C++ file includes `os_code/core/rShell/ext_programs/oiria_abi.h` only. It does not include a driver header or an IDF header. Undefined names other than the host list are refused, so libc, libgcc, and libstdc++ stay out of the import table. Do not call `printf` or `malloc`.
 
 Copy the file to the card as `/sdcard/apps/hello.orp`. On the watch:
 

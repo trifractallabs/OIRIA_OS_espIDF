@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""One C file to a .orp. Same flags on Windows and Linux.
+"""One C or C++ file to a .orp. Same flags on Windows and Linux.
 
   python desktop/orp_build.py apps/hello/hello.c hello NEEDS_WINDOW
+  python desktop/orp_build.py apps/hello/hello.cpp hello NEEDS_WINDOW
   python desktop/orp_build.py apps/mine/app.c Mine NEEDS_WINDOW,TAKES_INPUT assets.bin
 
-The compiler is xtensa-esp32s3-elf-gcc from ESP-IDF. Host gcc will not pack.
-XTENSA_GCC may point at the binary. Otherwise this looks on PATH, then in
-~/.espressif/tools, or under IDF_TOOLS_PATH if that is set.
+The compiler is the ESP-IDF Xtensa gcc or g++. Host gcc will not pack.
+XTENSA_GCC may point at the gcc binary. g++ is the same path with g++ in the name.
+Otherwise this looks on PATH, then in ~/.espressif/tools, or under IDF_TOOLS_PATH.
+
+C++ is a subset. Exceptions, RTTI, new/delete, and libstdc++ are off.
+A class, a namespace, a template, and a stack object are fine.
+The entry symbol must be extern "C". A global constructor runs before
+entry, so it must not call oiria_*.
 """
 import os
 import shutil
@@ -19,6 +25,20 @@ import orp_pack
 
 ROOT = Path(__file__).resolve().parents[1]
 GCC_NAME = "xtensa-esp32s3-elf-gcc"
+CPP_SUFFIXES = {".cc", ".cpp", ".cxx", ".C"}
+
+# These keep g++ from emitting a runtime the watch does not have.
+# -fno-use-cxa-atexit puts global destructors in .fini_array.
+# The loader runs that array from esp_elf_deinit. It does not call __cxa_finalize.
+CPP_FLAGS = [
+    "-std=gnu++17",
+    "-fno-exceptions",
+    "-fno-rtti",
+    "-fno-threadsafe-statics",
+    "-fno-use-cxa-atexit",
+    "-fno-unwind-tables",
+    "-fno-asynchronous-unwind-tables",
+]
 
 
 def find_gcc():
@@ -46,17 +66,40 @@ def find_gcc():
     return str(cands[-1])
 
 
+def sibling_tool(gcc, token):
+    name = Path(gcc).name
+    swapped = name.replace("gcc", token)
+    path = str(Path(gcc).with_name(swapped))
+    if Path(path).is_file() or shutil.which(path):
+        return path
+    return ""
+
+
+def compiler_for(gcc, src):
+    if src.suffix not in CPP_SUFFIXES:
+        return gcc, []
+    gxx = sibling_tool(gcc, "g++")
+    if not gxx:
+        raise SystemExit(
+            "C++ file, but xtensa g++ was not next to " + gcc)
+    return gxx, CPP_FLAGS
+
+
 def compile_one(gcc, src, elf):
+    cc, extra = compiler_for(gcc, src)
     cmd = [
-        gcc, "-mlongcalls", "-fPIC", "-shared", "-nostdlib", "-nostartfiles",
+        cc, "-mlongcalls", "-fPIC", "-shared", "-nostdlib", "-nostartfiles",
         "-fdata-sections", "-ffunction-sections", "-fvisibility=hidden", "-fno-builtin",
+    ]
+    cmd.extend(extra)
+    cmd.extend([
         "-Wl,--gc-sections", "-Wl,-e,entry",
         "-I" + str(ROOT / "os_code/core/rShell/ext_programs"),
         "-o", str(elf), str(src),
-    ]
+    ])
     subprocess.run(cmd, check=True)
-    strip = str(Path(gcc).with_name(Path(gcc).name.replace("gcc", "strip")))
-    if Path(strip).is_file() or shutil.which(strip):
+    strip = sibling_tool(gcc, "strip")
+    if strip:
         subprocess.run([
             strip, "--strip-unneeded",
             "--remove-section=.comment",
@@ -71,7 +114,8 @@ def compile_one(gcc, src, elf):
 def main(argv):
     if len(argv) < 3:
         raise SystemExit(
-            "usage: orp_build.py file.c Name [CAP,CAP] [assets.bin]")
+            "usage: orp_build.py file.c Name [CAP,CAP] [assets.bin]\n"
+            "       orp_build.py file.cpp Name [CAP,CAP] [assets.bin]")
     src = Path(argv[1])
     name = argv[2]
     caps = argv[3] if len(argv) > 3 else "NEEDS_WINDOW"

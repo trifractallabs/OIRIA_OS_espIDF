@@ -153,13 +153,35 @@ def is_xtensa(elf: bytes) -> bool:
     return len(elf) >= 20 and _u16(elf, 18) == EM_XTENSA
 
 
+def cpp_runtime_why(name: str) -> str:
+    if name.startswith("__cxa_") or name.startswith("__gxx_"):
+        return "C++ runtime is not on the watch"
+    if name in ("__dso_handle",):
+        return "global destructors must use .fini_array, not __cxa_atexit"
+    if name.startswith("_Znw") or name.startswith("_Zna"):
+        return "new is not in the subset"
+    if name.startswith("_Zdl") or name.startswith("_Zda"):
+        return "delete is not in the subset"
+    if name.startswith("_ZT"):
+        return "RTTI is not in the subset"
+    return ""
+
+
 def refuse_unknown(elf: bytes, allowed: set) -> None:
     names, err = undefined_imports(elf)
     if err:
         raise SystemExit(err)
     bad = [nm for nm in names if nm not in allowed]
-    if bad:
-        raise SystemExit("import not in host list: " + ", ".join(bad))
+    if not bad:
+        return
+    lines = []
+    for nm in bad:
+        why = cpp_runtime_why(nm)
+        if why:
+            lines.append(nm + " (" + why + ")")
+        else:
+            lines.append(nm)
+    raise SystemExit("import not in host list: " + ", ".join(lines))
 
 
 def write_orp(elf_path, assets_path, name, cap_arg):
