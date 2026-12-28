@@ -148,12 +148,12 @@ void StartSPI() {
 
 #endif
 
-/* LoRa1262 (SX1262). SPI shared with SD (SPI2). CS/RST/BUSY/DIO1 are its own.
-   Probe fails if the chip does not answer. Adjust to the board. */
-#define LORA_CS   GPIO_NUM_10
-#define LORA_RST  GPIO_NUM_11
-#define LORA_BUSY GPIO_NUM_12
-#define LORA_DIO1 GPIO_NUM_13
+/* LoRa1262 shares SPI2 with the card. CS, RST, BUSY, and DIO1 are not
+   named. GPIO 10-13 are the panel. NC means the probe does not touch them. */
+#define LORA_CS   GPIO_NUM_NC
+#define LORA_RST  GPIO_NUM_NC
+#define LORA_BUSY GPIO_NUM_NC
+#define LORA_DIO1 GPIO_NUM_NC
 
 /* Next spin. TP4056 CE is active low. MAX17048 is the gauge.
    Buzzer is a GPIO. Set to the real pins when the board is revised. */

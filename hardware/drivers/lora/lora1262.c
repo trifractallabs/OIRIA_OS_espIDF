@@ -90,8 +90,19 @@ static void set_freq(uint32_t hz) {
     xfer(CMD_SET_FREQ, b, NULL, 4);
 }
 
+static int pin_blocked(gpio_num_t p)
+{
+    /* 10-13 are the panel on this board. NC is not named yet. */
+    return p == GPIO_NUM_NC || (p >= 10 && p <= 13);
+}
+
 esp_err_t lora1262_probe(void* ctx) {
     (void)ctx;
+    if (pin_blocked(LORA_CS) || pin_blocked(LORA_RST) ||
+        pin_blocked(LORA_BUSY) || pin_blocked(LORA_DIO1)) {
+        ESP_LOGW(TAG, "pins unknown or on the panel; not armed");
+        return ESP_ERR_NOT_FOUND;
+    }
     s = DEV_SM_PROBE;
     gpio_set_direction(LORA_RST, GPIO_MODE_OUTPUT);
     gpio_set_direction(LORA_CS, GPIO_MODE_OUTPUT);

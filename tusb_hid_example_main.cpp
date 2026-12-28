@@ -459,7 +459,9 @@ static void bootloader_final_app() {
     Register_appTable();
 
     extern void register_menu();
+    extern void register_face();
     register_menu();
+    register_face();
 
     if (boot_runs_apps_locally(role)) {
         /* The list is the registry. Packages were admitted during dplbs. */

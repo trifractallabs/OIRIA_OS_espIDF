@@ -5,9 +5,9 @@ These are blocked on a decision, a build change, or hardware. The code around th
 ## Filesystem
 
 - [ ] **exFAT.** Detection works. Mount does not. In your ESP-IDF install, open `components/fatfs/src/ffconf.h` and set `#define FF_FS_EXFAT 1`. Rebuild the fatfs component. After that, a >32 GB card and a >4 GB file should mount. Until then the probe marks exFAT as raw.
-- [ ] **LittleFS.** The component is not in `main/idf_component.yml`. If you want it: `idf.py add-dependency "joltwallet/littlefs^1.14"` and enable `CONFIG_LITTLEFS_SDMMC_SUPPORT`. Mount and format calls are already written; they no-op until the component is present.
-- [ ] **ext4 write.** Read, directory list, and journal-dirty check work from raw sectors. Writing needs the lwext4 library copied into the tree and pointed at the block layer. See the note below. Do this only if you actually want to create or modify ext4 files on the watch.
-- [ ] **USB host MSC.** The block ops are compiled. They return not-supported until the USB host MSC component is added and a stick is attached. Device-mode MSC (exposing the card to a PC) is a separate path and also needs the TinyUSB MSC config turned on.
+- [x] **LittleFS.** `joltwallet/littlefs` `~1.23.4` is in the component manifest. Mount and format are `fs_littlefs`. The `sys` partition mounts at `/sys`. A blank partition stays unmounted. It is not an SD card filesystem.
+- [x] **ext4 write.** lwext4 is in the tree and in the build. `fs_lwext4_mount` is the read/write path. Inspection stays in `fs_ext4`.
+- [ ] **USB host MSC.** `espressif/usb_host_msc` `~1.1.4` is in the component manifest. `fs_usb.c` calls it when the headers are present. A stick on the bench is still the proof. Device-mode MSC (the card as a PC drive) is a separate menuconfig switch and is not this item.
 
 ## Hardware / boot
 
@@ -16,7 +16,7 @@ These are blocked on a decision, a build change, or hardware. The code around th
 
 ## Not blocked on you
 
-Probe, MBR/GPT walk, FAT mount, reformat (wipe and in-place), ext4 inspection, and the state machines are in the tree and do not need a decision.
+Probe, MBR/GPT walk, FAT mount, reformat, ext4 inspection, ext4 read/write, and LittleFS on `sys` are in the tree and do not need a decision.
 
 ---
 

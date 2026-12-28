@@ -80,6 +80,7 @@ idf_component_register(
         "../os_code/middle_layer/fitness/fitness.c"
         "../os_code/applications/discord/discord_rpc.cpp"
         "../os_code/applications/menu/menu_app.cpp"
+        "../os_code/applications/face/face_app.cpp"
         "../hardware/drivers/lcd/fonts/font_basic_types.c"
         "../hardware/drivers/abstraction_layers/al_scr.c"
         "../hardware/drivers/lcd/fb/fb_core.c"

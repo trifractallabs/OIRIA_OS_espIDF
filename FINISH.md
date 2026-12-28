@@ -30,25 +30,26 @@ Motion and heart rate. Steps are the chip's own counter. The CPU reads it once a
 
 Apps. An `.orp` is scanned from `/sdcard/apps`, checked, and relocated. A bad import is refused before relocate. The menu lists whatever was admitted plus the firmware menu. Pipes and pools are claimed and released. The desktop command that builds a package is `python desktop/orp_build.py`. It runs on Windows and Linux. A `.cpp` file is the subset in [ORP.md](ORP.md): no exceptions, no RTTI, no `new`, no libstdc++.
 
-Files. FAT mount, reformat, ext4 inspect, NTFS list, eject, and `/fs` go through one command door. exFAT, LittleFS, ext4 write, and USB mass storage are the four items in [ashtodo.md](ashtodo.md).
+Files. FAT mount and reformat, ext4 inspect, and ext4 read/write through lwext4. LittleFS mounts the internal `sys` partition. NTFS list, eject, and `/fs` go through one command door. exFAT mount still needs `FF_FS_EXFAT` in the IDF tree. USB host MSC is compiled in. A stick has not been proven from here.
 
 ## Not required to call it finished
 
 These stay open and do not block a first wearable:
 
 - A full DOM, more fonts, a yap compose window.
-- ext4 write, USB mass storage, exFAT, LittleFS.
+- exFAT mount, until the IDF `ffconf.h` line is set. Device-mode MSC (the card as a PC drive).
 - The CC1101. It is not on this board. It is a companion, off the expansion port.
 - The board respin. Firmware does not invent battery, charge, or temperature pins.
 
 ## What is left
 
-In this order.
+One step needs the board. The other four from the previous list are in the tree.
 
-1. **Build it with PSRAM on.** Both framebuffers are PSRAM-only. `CONFIG_SPIRAM` is unset in the committed `sdkconfig`. Without it the panel path returns no memory. The rest of the suggested settings are in [ashtodo.md](ashtodo.md).
-2. **Flash it and look at the panel.** The first hardware run is still the unchecked list in [ashtodo.md](ashtodo.md): ready log, black clear, boot text, a window that updates, no torn-frame storm, no watchdog reset. This tree has not been flashed from here.
-3. **Close the claim hole.** A GPIO or wireless write can still skip the claim. `on_syscall` is never called. That box is in [MASTER_TODO.md](MASTER_TODO.md).
-4. **One app on the widget tree, on the glass.** The menu is the only shipping window. Hit-testing exists. A second app that uses it does not. Health is in `_deprecated`.
-5. **Do not arm LoRa on GPIO 10–13.** Those numbers in `wiring.h` are the panel. `LORA_DIO1` is not a wake source until the pin is named again. [BOARD_REVISION_TODO.md](BOARD_REVISION_TODO.md) says the real chip select is not known yet.
+1. **PSRAM is already on.** `CONFIG_SPIRAM`, octal, 80 MHz, and `CONFIG_FREERTOS_HZ=1000` are set in `sdkconfig`. The earlier note that they were unset was wrong.
+2. **Flash it and look at the panel.** This tree still has not been flashed from here. The checklist is in [ashtodo.md](ashtodo.md): ready log, black clear, boot text, the menu, then Face, no watchdog reset.
+3. **The claim hole is closed for scripts.** Pin mode, digital write, and digital read call `claim_gpio`. `oiria_gpio_write` and `oiria_wireless` already did. The OS's own Wi-Fi start is not an app.
+4. **Face is the widget app.** A digit clock, a step count, and an arc. The menu lists it because it registered. It has not been seen on the glass.
+5. **LoRa is not armed.** The four pins are `GPIO_NUM_NC`. The probe returns not-found and does not configure GPIO 10–13. Put the real pins in `wiring.h` when they are named.
 
-After those five, the device is a watch you can boot, read, and load a package onto. The respin is what makes it a watch you can charge and trust the battery on.
+FAT, ext4 read/write, and LittleFS are in the tree. You were right. exFAT mount is still the one line in the IDF `ffconf.h`. USB host MSC is in the component manifest. A stick on the bench is the proof. The respin is still what makes the battery readable.
+

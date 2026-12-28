@@ -30,7 +30,7 @@ Those open items are the old prerequisite list. The order is:
 
 - [x] File types live in `ofv_mode.h`. rShell, input, yap, and the file viewer do not include `d_sdc.h`.
 - [x] `/fs` is `fs_command`. `remote_cmds.c` does not include a filesystem backend. Mount records `RES_SD` for `storage`. Eject and card-removed release it.
-- [ ] One claim door for GPIO and wireless. `on_syscall` is never called. The VM has its own opcodes. A GPIO write that skips `claim_gpio` still works.
+- [x] One claim door for GPIO and wireless. A script pin mode, write, or read calls `claim_gpio`. `oiria_gpio_write` and `oiria_wireless` already claimed. `on_syscall` is still unused. The doors are those functions, not a second switch.
 - [ ] exFAT mount needs `FF_FS_EXFAT` in the IDF tree. LittleFS mount needs the component. ext4 read/write is wired to lwext4 and needs that library present. USB MSC ops return not-supported until the component is added. Those four are in `ashtodo.md`. They are not a second door.
 
 ### Boot, sleep, power
@@ -49,13 +49,13 @@ Those open items are the old prerequisite list. The order is:
 ### Display and input
 
 - [ ] ST7789 probe follows the panel state machine. READY or SLEEP is present. ERROR is a failure. IDLE or PROBE is not finished, not absent, and does not enter rescue. There is no ID read. The first hardware run has not happened (`ashtodo.md`).
-- [ ] Hit-testing and the widget tree exist. One shipping app on that tree does not. Health is in `_deprecated`.
+- [x] Hit-testing and the widget tree exist. Face is a firmware app on that tree: a digit clock, a step count, and an arc. The menu lists it because it registered. Confirm the picture on the panel.
 - [ ] Toolbar is a window. Title bar uses the window name. Confirm that on the panel, not only on the desktop renderer.
 
 ### Radios and files
 
 - [x] BLE peripheral. Service 0x0A10, write 0x0A11, notify 0x0A12. Heartbeat and the `53 4C` sleep window. `remote_handle_line` replies on the UART and on the notify. NimBLE if that stack is on, Bluedroid otherwise. The name in `bluetooth_autoconnect` is not dialed. Not run on the chip from this tree.
-- [ ] LoRa shares the microSD SPI (SPI2: MOSI 15, MISO 16, SCK 17). `LORA_CS`, `LORA_RST`, `LORA_BUSY`, and `LORA_DIO1` in `wiring.h` are GPIO 10–13, which are the panel. Those four numbers are unnamed. Do not arm `DIO1` on GPIO 13.
+- [x] LoRa does not arm GPIO 10–13. Those defines are `GPIO_NUM_NC`. The probe returns not-found and does not configure a pin. The real chip select is still unnamed. Do not put the panel numbers back.
 - [ ] CC1101 has no driver. `SPI_CS_RADIO` is commented out.
 - [ ] exFAT, LittleFS, the lwext4 sources, and USB mass storage are the four items in `ashtodo.md`. The door in front of them is done. FAT, NTFS list, ext4 inspect, query, HTTP get, eject, and `/sys` already go through `fs_command`.
 - [ ] yapSys sends and receives. The compose screen is still the empty stub.

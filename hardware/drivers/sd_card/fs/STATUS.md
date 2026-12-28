@@ -10,8 +10,7 @@
 - **Reformat.** Wipe path formats FAT. Reachable as `/fs reformat`.
   In-place stages the lower half to the upper half. Refuses if the card
   is too small. Preserves raw sectors, not files.
-- **USB.** Host blockdev ops are compiled. They call the MSC reader when
-  the component is present; otherwise they return not supported.
+- **USB.** Host MSC is `espressif/usb_host_msc` `~1.1.4`. `fs_usb.c` uses it when the headers are present. A stick has not been proven from this tree. Device-mode MSC is a separate switch.
 - **LittleFS.** Mount and format when the component is in the build.
   The 1 MiB `sys` partition mounts at `/sys` from `S_MEDIUM_HW`.
 - **Query.** `fs_query` walks a root and filters by name, OFV mode, or tag.
@@ -22,9 +21,7 @@
 
 - **exFAT mount.** External. Probe sees the signature. Mount needs
   `FF_FS_EXFAT 1` in the IDF `ffconf.h`. See `exfat_patch.md`.
-- **ext4 write.** Wired. `fs_lwext4_mount` registers the block device and
-  mounts. Unmount before eject.
-- **USB host MSC component.** Not in `idf_component.yml` yet. Ops are ready.
+  FAT, ext4 read/write, and LittleFS are in this tree.
 - **Per-file tags.** Type-level tags are real. A tag on one specific file
   is a stub.
 
