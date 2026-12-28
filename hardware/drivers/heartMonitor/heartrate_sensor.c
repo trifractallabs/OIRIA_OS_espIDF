@@ -338,21 +338,48 @@ esp_err_t max30102_read_temperature(max30102_dev_t *dev, float *temp_c)
     return ESP_OK;
 }
 
+static max30102_dev_t s_dev;
+static int s_ready;
+
+static int ensure_dev(void)
+{
+    i2c_master_bus_handle_t bus;
+    if (s_ready) return 1;
+    bus = i2c_bus_get();
+    if (!bus) return 0;
+    if (max30102_init(&s_dev, bus, GPIO_NUM_NC) != ESP_OK) return 0;
+    s_ready = 1;
+    return 1;
+}
+
+static void sample_once(void)
+{
+    motion_snap_t m;
+    motion_get(&m);
+    max30102_update_with_motion(&s_dev, m.x_g, m.y_g, m.z_g);
+}
+
 void max30102_wake_sample(void)
 {
-    static max30102_dev_t dev;
-    static int ready;
-    i2c_master_bus_handle_t bus;
-    motion_snap_t m;
     if (hr_live_state() == HR_LIVE_RUNNING) return;
-    bus = i2c_bus_get();
-    if (!bus) return;
-    if (!ready) {
-        if (max30102_init(&dev, bus, GPIO_NUM_NC) != ESP_OK) return;
-        ready = 1;
-    }
-    max30102_set_mode(&dev, MAX30102_STATE_HR);
-    motion_get(&m);
-    max30102_update_with_motion(&dev, m.x_g, m.y_g, m.z_g);
-    max30102_shutdown(&dev);
+    if (!ensure_dev()) return;
+    max30102_set_mode(&s_dev, MAX30102_STATE_HR);
+    sample_once();
+    max30102_shutdown(&s_dev);
+}
+
+void max30102_session_pump(void)
+{
+    if (hr_live_state() != HR_LIVE_RUNNING) return;
+    if (!ensure_dev()) return;
+    if (s_dev.state == MAX30102_STATE_SLEEP || s_dev.state == MAX30102_STATE_UNINIT)
+        max30102_set_mode(&s_dev, MAX30102_STATE_HR);
+    sample_once();
+}
+
+void max30102_session_rest(void)
+{
+    if (!s_ready) return;
+    if (s_dev.state != MAX30102_STATE_SLEEP && s_dev.state != MAX30102_STATE_UNINIT)
+        max30102_shutdown(&s_dev);
 }

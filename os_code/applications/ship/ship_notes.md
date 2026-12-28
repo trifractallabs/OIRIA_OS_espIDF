@@ -12,3 +12,9 @@ December 28, 2026, 16:12 CST
 -overall goal: the picture and the text edit live in the file app
 -what specific changes you performed in this update: Enter on a text file or an image collapses the names to about a tenth of the width. The rest is the picture, or the lines. Up and down move a line, or change the character under the caret once Enter starts an edit. Back writes the text and returns to the columns.
 -why: a separate viewer replaced the folder. The rail stays so the file you opened is still on screen.
+
+December 28, 2026, 16:56 CST
+-overall goal: a health screen on the session that already exists
+-what specific changes you performed in this update: Health shows the rate, oxygen, steps, a spark of the recent rates, and a walk, run, ride, or strength session. Enter starts, pauses, and resumes. Back stops and writes it. While the session is running the optical sensor stays on and is drained from the app tick. The wake sample still refuses to run during that session, then the LED goes off when the session ends.
+-why: the previous screen only printed the log, and starting a live session stopped the only sampler.
+

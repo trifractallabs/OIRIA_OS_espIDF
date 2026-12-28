@@ -1,7 +1,5 @@
 #include "app_win.hpp"
 #include "siggen_play.h"
-#include "hr_metrics.h"
-#include "hr_live.h"
 #include "ble_link.h"
 #include "motion_svc.h"
 #include "hardware/drivers/audio/audio.h"
@@ -105,81 +103,6 @@ void ScopeApp::on_start()
     ship_label(body, 12, 48, 210, 48);
     win->root = box;
     win->dirty = true;
-}
-
-class HealthApp : public AppBase {
-public:
-    explicit HealthApp(const ApplicationConfig& cfg) : AppBase(cfg) {}
-    void on_start() override;
-    void on_stop() override;
-    void tick_app(uint32_t dt) override;
-    void receive_event_input(const void* event) override;
-private:
-    std::shared_ptr<Window> win;
-    ui_widget_t* body = nullptr;
-    ui_widget_t* spark = nullptr;
-    char text[80];
-    int16_t samples[16];
-    uint32_t acc = 0;
-    int live = 0;
-    void show();
-};
-
-void HealthApp::show()
-{
-    uint8_t bpm[16];
-    uint8_t spo2 = 0;
-    int n = hr_metrics_recent(bpm, 16, &spo2, nullptr);
-    int i;
-    for (i = 0; i < 16; i++) samples[i] = i < n ? bpm[i] : 0;
-    snprintf(text, sizeof text, "%s\n%d bpm  spo2 %u\nlive %s",
-             n ? "log" : "no samples", n ? bpm[n - 1] : 0, spo2,
-             live ? hr_live_state_name(hr_live_state()) : "off");
-    if (body) body->text = text;
-    if (spark) {
-        spark->samples = samples;
-        spark->sample_n = 16;
-    }
-    if (win) win->dirty = true;
-}
-
-void HealthApp::on_start()
-{
-    ui_widget_t* box;
-    win = ship_open(this, "health", 2);
-    box = ui_w_box(nullptr, win->Currentcfg.win_width, win->Currentcfg.win_height);
-    body = ui_w_label(box, text);
-    spark = ui_w_create(UI_W_SPARK, box);
-    ship_label(body, 12, 24, 210, 64);
-    ship_label(spark, 12, 100, 200, 40);
-    win->root = box;
-    show();
-}
-void HealthApp::on_stop()
-{
-    if (live) hr_live_discard();
-    body = nullptr;
-    spark = nullptr;
-    ship_close(win);
-}
-void HealthApp::tick_app(uint32_t dt)
-{
-    acc += dt;
-    if (acc < 1000) return;
-    acc = 0;
-    show();
-}
-void HealthApp::receive_event_input(const void* event)
-{
-    const InputEvent* ev = static_cast<const InputEvent*>(event);
-    if (!ev || ev->action != KeyAction::Tap || ev->key != KEY_ENTER) return;
-    if (!live) {
-        live = hr_live_start() == ESP_OK;
-    } else {
-        hr_live_stop();
-        live = 0;
-    }
-    show();
 }
 
 class SettingsApp : public AppBase {
@@ -413,13 +336,6 @@ void register_scope()
     reg_tool("ScopeApp", "Scope", "Does not sample the backlight",
              (uint32_t)AppCapability::NEEDS_WINDOW,
              [](const ApplicationConfig& c) { return std::make_shared<ScopeApp>(c); });
-}
-void register_health()
-{
-    reg_tool("HealthApp", "Health", "The heart log, and a live session",
-             (uint32_t)AppCapability::NEEDS_WINDOW | (uint32_t)AppCapability::TAKES_INPUT |
-             (uint32_t)AppCapability::USES_SENSOR,
-             [](const ApplicationConfig& c) { return std::make_shared<HealthApp>(c); });
 }
 void register_settings()
 {

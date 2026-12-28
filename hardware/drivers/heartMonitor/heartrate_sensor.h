@@ -99,8 +99,12 @@ esp_err_t max30102_update(max30102_dev_t *dev);
 esp_err_t max30102_update_with_motion(max30102_dev_t *dev, float x_g, float y_g, float z_g);
 
 esp_err_t max30102_read_temperature(max30102_dev_t *dev, float *temp_c);
-/* One FIFO drain while the health app is not running, then the LED goes off. */
+/* One FIFO drain while no live session is running, then the LED goes off. */
 void max30102_wake_sample(void);
+/* While a live session is running, leave the LED on and drain once. */
+void max30102_session_pump(void);
+/* LED off after a session. Safe if the chip was never started. */
+void max30102_session_rest(void);
 
 const char *max30102_state_str(max30102_state_t s);
 

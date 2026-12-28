@@ -86,6 +86,7 @@ idf_component_register(
         "../os_code/applications/ship/browser_app.cpp"
         "../os_code/applications/ship/games_app.cpp"
         "../os_code/applications/ship/tools_app.cpp"
+        "../os_code/applications/ship/health_app.cpp"
         "../os_code/applications/ship/register_ship.cpp"
         "../hardware/drivers/lcd/fonts/font_basic_types.c"
         "../hardware/drivers/abstraction_layers/al_scr.c"
