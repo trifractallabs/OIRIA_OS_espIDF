@@ -56,6 +56,87 @@ static uint8_t s_view_i;
 static uint8_t s_last_spo2;
 static bool    s_last_motion;
 
+/* Hour of the wall clock. A range per hour is the day chart. */
+static uint8_t  s_lo[24];
+static uint8_t  s_hi[24];
+static uint16_t s_year;
+static uint8_t  s_month;
+static uint8_t  s_mday;
+static uint8_t  s_stored_hour;
+
+static void day_store(void)
+{
+    uint8_t buf[52];
+    nvs_handle_t h;
+    buf[0] = (uint8_t)(s_year & 0xFF);
+    buf[1] = (uint8_t)(s_year >> 8);
+    buf[2] = s_month;
+    buf[3] = s_mday;
+    memcpy(buf + 4, s_lo, 24);
+    memcpy(buf + 28, s_hi, 24);
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_blob(h, "day", buf, sizeof buf);
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+static void day_clear(void)
+{
+    memset(s_lo, 0, sizeof s_lo);
+    memset(s_hi, 0, sizeof s_hi);
+}
+
+static void day_load(void)
+{
+    uint8_t buf[52];
+    size_t len = sizeof buf;
+    nvs_handle_t h;
+    day_clear();
+    update_display_time(&v_env.displayTime);
+    s_year = v_env.displayTime.year;
+    s_month = v_env.displayTime.month;
+    s_mday = v_env.displayTime.day;
+    s_stored_hour = v_env.displayTime.hh;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    if (nvs_get_blob(h, "day", buf, &len) == ESP_OK && len == sizeof buf) {
+        uint16_t y = (uint16_t)(buf[0] | (buf[1] << 8));
+        if (y == s_year && buf[2] == s_month && buf[3] == s_mday) {
+            memcpy(s_lo, buf + 4, 24);
+            memcpy(s_hi, buf + 28, 24);
+        }
+    }
+    nvs_close(h);
+}
+
+static void day_note(uint8_t bpm)
+{
+    uint8_t hour;
+    update_display_time(&v_env.displayTime);
+    if (v_env.displayTime.year != s_year ||
+        v_env.displayTime.month != s_month ||
+        v_env.displayTime.day != s_mday) {
+        s_year = v_env.displayTime.year;
+        s_month = v_env.displayTime.month;
+        s_mday = v_env.displayTime.day;
+        day_clear();
+        day_store();
+    }
+    hour = v_env.displayTime.hh;
+    if (hour > 23) return;
+    if (s_lo[hour] == 0 || bpm < s_lo[hour]) s_lo[hour] = bpm;
+    if (bpm > s_hi[hour]) s_hi[hour] = bpm;
+    if (hour != s_stored_hour) {
+        s_stored_hour = hour;
+        day_store();
+    }
+}
+
+void hr_metrics_day(uint8_t lo[24], uint8_t hi[24])
+{
+    if (lo) memcpy(lo, s_lo, 24);
+    if (hi) memcpy(hi, s_hi, 24);
+}
+
 // Blob layout:
 //   uint16 used | uint16 blocks | payload...
 // Payload record (RLE of one 5-minute block):
@@ -202,6 +283,7 @@ esp_err_t hr_metrics_init(void)
     s_cap = cap_from_env();
     s_full_mark = (uint16_t)((s_cap * 80) / 100);
     blob_load();
+    day_load();
     s_raw_n = 0;
     s_mins = 0;
     s_inited = true;
@@ -218,6 +300,7 @@ void hr_metrics_push(uint8_t bpm, uint8_t spo2)
     s_view[s_view_i] = bpm;
     s_view_i = (uint8_t)((s_view_i + 1) % VIEW_N);
     if (s_view_n < VIEW_N) s_view_n++;
+    day_note(bpm);
 
     if (s_raw_n >= RAW_N) {
         // Window full: close the minute so we don't drop the new sample.
@@ -257,6 +340,7 @@ void hr_metrics_end_minute(void)
         commit_block();
         s_mins = 0;
         try_flush_sd();
+        day_store();
     }
 }
 

@@ -383,3 +383,28 @@ void max30102_session_rest(void)
     if (s_dev.state != MAX30102_STATE_SLEEP && s_dev.state != MAX30102_STATE_UNINIT)
         max30102_shutdown(&s_dev);
 }
+
+int max30102_trace(int16_t *dst, int max_n)
+{
+    uint32_t sum = 0;
+    int n, step, i, o;
+    if (!dst || max_n < 2) return 0;
+    if (!ensure_dev()) return 0;
+    if (s_dev.state == MAX30102_STATE_SLEEP || s_dev.state == MAX30102_STATE_UNINIT)
+        max30102_set_mode(&s_dev, MAX30102_STATE_HR);
+    sample_once();
+    n = s_dev.win_n;
+    if (n < 8) return 0;
+    for (i = 0; i < n; i++) sum += s_dev.ir[i];
+    sum /= (uint32_t)n;
+    step = n / max_n;
+    if (step < 1) step = 1;
+    o = 0;
+    for (i = 0; i < n && o < max_n; i += step) {
+        int32_t d = (int32_t)s_dev.ir[i] - (int32_t)sum;
+        if (d > 32767) d = 32767;
+        if (d < -32768) d = -32768;
+        dst[o++] = (int16_t)d;
+    }
+    return o;
+}

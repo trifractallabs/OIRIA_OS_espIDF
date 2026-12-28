@@ -105,6 +105,9 @@ void max30102_wake_sample(void);
 void max30102_session_pump(void);
 /* LED off after a session. Safe if the chip was never started. */
 void max30102_session_rest(void);
+/* Leave the LED on, drain once, and copy the pulse wave.
+   Values are the IR sample minus its average, oldest first. */
+int max30102_trace(int16_t *dst, int max_n);
 
 const char *max30102_state_str(max30102_state_t s);
 

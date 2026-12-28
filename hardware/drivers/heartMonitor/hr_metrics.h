@@ -39,6 +39,10 @@ bool hr_metrics_sd_ok(void);
 int hr_metrics_recent(uint8_t *bpm, int max_n,
                       uint8_t *last_spo2, bool *motion_reject);
 
+/* One slot per hour of the current day. 0 means that hour has no sample.
+   lo[h] is the lowest rate, hi[h] the highest. */
+void hr_metrics_day(uint8_t lo[24], uint8_t hi[24]);
+
 #ifdef __cplusplus
 }
 #endif
