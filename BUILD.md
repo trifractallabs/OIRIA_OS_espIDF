@@ -59,10 +59,10 @@ sudo usermod -aG uucp "$USER"
 
 ## 3. What should come up
 
-- Watch face / menu on the LCD
-- Utilities → **Toplethos VM**, **SigGen**, **Scope**
-- Wi‑Fi STA from `os_code/core/com/autoconnect.conf`, else AP `OIRIA-toplethos` / `toplethostoplethos`
-- Browser: `http://<watch-ip>/`  (Script / Wave / Scope)
+The first picture is the boot splash, then the menu. The menu rows are whatever `/sdcard/apps` admitted, plus the firmware menu. There is no built-in browser, siggen, or health app in the current tree. Those older apps are under `os_code/applications/_deprecated` and are not registered.
+
+What to check on that first boot is [ashtodo.md](ashtodo.md). What is already implemented, and the five steps after this flash, are [FINISH.md](FINISH.md).
+
 
 ## 4. Desktop Toplethos (optional, PC only)
 

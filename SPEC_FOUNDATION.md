@@ -1,47 +1,48 @@
 # Foundation spec
 
-One device. Apps sit on three foundations: drivers and kernel that are not finished, a kernel rework, and a loader with a builder. Nothing here is a separate product. A watch face and a signal tool are apps. They use the same boot, the same drivers, the same loader.
+One device. Apps sit on three foundations: drivers and kernel, a kernel rework, and a loader with a builder. Nothing here is a separate product. A watch face and a signal tool are apps. They use the same boot, the same drivers, the same loader.
+
+Corrected 28 December 2026 against the tree. The driver table and the builder paragraph below had fallen behind [FINISH.md](FINISH.md). The decisions in section 3 still hold. Where this file still says `app.json`, the package is an ORP header. See [ORP.md](ORP.md).
 
 ---
 
-## 1. Subsystems the app system needs, that are not done
-
-An app can assume these exist. Today several do not.
+## 1. Subsystems the app system needs
 
 ### Drivers
 
-| Device | In table | Probe | Driver | Missing for apps |
-|---|---|---|---|---|
-| ST7789 | yes | yes | yes | Color swap is per-driver. Dirty-row redraw is not the default path. |
-| Encoder | yes | no | yes | No probe. Absent encoder is not reported. |
-| Button | yes | no | partial | No probe. Menu-hold path exists. No general press event. |
-| CST816 | yes | yes | partial | One point. No pointer model, no double-tap, no hit-test into a window. |
-| BMA400 | yes | yes | yes | Shake-wake works. No app-facing read of x/y/z. |
-| MAX30102 | yes | yes | yes | Health app reads it. Not a shared sensor read. |
-| SD | yes | yes | yes | FAT works. ext4 and NTFS are not behind the app API. |
-| USB serial | yes | no | yes | Console works. No probe. Phone link is a separate app. |
-| BLE | yes | no | no | `CONFIG_BT_ENABLED` unset. Entry is a placeholder. |
-| LoRa1262 | yes | no | no | Entry only. No driver, no probe. |
-| IST8310 mag | no | no | no | On the BOM. Not in the table. |
-| DS3231 RTC | no | no | no | On the BOM. Time comes from elsewhere. |
-| PN532 NFC | no | no | no | On the BOM. Not in the table. |
+A row is done when the part has a probe, or an explicit "no probe", and a present part has a call an app can make. An absent optional part logs and boot continues.
 
-Complete when: every BOM part is a row. A row has a probe or an explicit "no probe, assume present". A present device has a read or write function an app can call. An absent device is degraded, not fatal, unless the active config says critical.
+| Device | Probe | What an app can call | Still open |
+|---|---|---|---|
+| ST7789 | yes, no ID read | the window and canvas calls | First panel run. See [ashtodo.md](ashtodo.md). |
+| Encoder | yes | input events | Confirm on the board. |
+| Button | yes | input events | Confirm on the board. |
+| CST816 | yes | one point, hit-testing | No gesture model. |
+| BMA400 | yes | `oiria_sensor` motion, the step counter | The interrupt pin is not wired. |
+| MAX30102 | yes | `oiria_sensor` heart rate, the fitness session | VO2 needs a resting rate. |
+| SD | yes | `oiria_file_*` | exFAT, LittleFS, ext4 write, USB MSC. [ashtodo.md](ashtodo.md). |
+| USB serial | yes | the console | Phone file sync is the BLE path, not this probe. |
+| BLE | no probe | the peripheral in [MASTER_TODO.md](MASTER_TODO.md) | `hrs_ble.h` has a null probe on purpose. |
+| LoRa1262 | yes | yap send and poll | Do not arm GPIO 10–13. Those are the panel. |
+| IST8310 | yes | the mag driver | Not an app call yet. |
+| DS3231 | yes | the RTC driver | Not an app call yet. |
+| PN532 | yes | the NFC driver | Not an app call yet. |
+| CC1101 | no | nothing | Not on this board. |
 
 ### Kernel pieces apps need
 
-| Piece | State | Missing |
-|---|---|---|
-| Boot state machine | exists | Rescue, default, product configs exist. Role resolve is after table check. |
-| Device table | exists | Mutable runtime table. Immutable registry is generated. |
-| Wake reason | exists | An app subscribes (`wake_subscribe`). A matching wake resumes it. `wake_on_cpu_return` is the call after light sleep. |
-| App manager | exists | Starts registered apps. Does not load from storage. |
-| Capability checks | partial | GPIO, wireless, wake, SD are gated. GPIO and wireless are also exclusive rows. |
-| Resource table | exists | `res_claim` / `res_release_app`. GPIO and wireless refuse a second owner. |
-| Performance mode | exists | `enter_performance` / `leave_performance`. Pauses every other app. Screen and input are not apps. |
-| Unload | partial | `unload_app` drops the shared_ptr. Bad ELF still risks a reboot. |
+| Piece | State |
+|---|---|
+| Boot state machine | dplbs. Rescue, default, product. A missing optional part does not rescue. |
+| Device table | Generated registry plus the runtime table. |
+| Wake | `wake_subscribe` resumes an app. `wake_listen` runs a function and returns. Light sleep is `wake_sleep_if_idle`. |
+| App manager | Starts a registered app. Loads an ORP from the card. Scan admits and does not open. |
+| Capabilities | Granted at load. A missing bit returns -1 from the host call. |
+| Resource table | `res_claim` / `res_release_app`. GPIO and wireless are still bypassable. See [MASTER_TODO.md](MASTER_TODO.md). |
+| Performance mode | `enter_performance` / `leave_performance`. |
+| Unload | Stops the task, drops the app, then `esp_elf_deinit`. |
 
-Complete when: an app starts, holds only what it was given, can be stopped, and the master can say what it held. A missing driver does not stop boot unless the config marks it critical.
+Complete when: an app starts, holds only what it was given, can be stopped, and a missing driver does not stop boot unless the config marks it critical. The claim hole is the piece that is not met.
 
 ---
 
@@ -58,11 +59,13 @@ The kernel is the boot machine, the device table, wake, and who gets the CPU. rs
 
 ### Change
 
-- **Subscribe.** `wake_subscribe` names a reason. `wake_dispatch` (boot) and `wake_on_cpu_return` (after light sleep) call the resume hook. A reason with no subscriber is logged, not dropped.
-- **Resource table.** `res_claim` records pools, pipes, GPIO, wireless, SD, and wake. `res_release_app` runs on stop. A second app asking for the same GPIO or the wireless row is refused.
-- **Performance mode.** `enter_performance(name)` pauses every other running app. `leave_performance` resumes only those. Screen and input are not in the app list, so they keep running.
-- **Probe completion.** Encoder, button, USB serial get probes. BLE and LoRa stay absent until a driver exists, and the table says so.
-- **BOM rows.** IST8310, DS3231, PN532 get `hrs_*.h` rows with a null probe and a note. They are visible. They are not pretended to work.
+These were the rework. They are in the tree. The one that is not finished is the claim hole in section 1.
+
+- **Subscribe.** `wake_subscribe` names a reason. `wake_dispatch` and `wake_on_cpu_return` call the resume hook. `wake_listen` is the path that runs and returns.
+- **Resource table.** `res_claim` records pools, pipes, GPIO, wireless, SD, and wake. `res_release_app` runs on stop. A GPIO or wireless write can still skip the claim.
+- **Performance mode.** `enter_performance(name)` pauses every other running app. `leave_performance` resumes only those.
+- **Probes.** Encoder, button, USB serial, LoRa, the RTC, the magnetometer, and NFC have probes. BLE stays a null probe.
+- **BOM rows.** IST8310, DS3231, and PN532 are real rows with real probes. They are not app-facing calls yet.
 
 ### Do not
 
@@ -100,11 +103,13 @@ Spec, superseded by the decisions above where they disagree. The package is an O
 - Capabilities in `app.json` are checked against the resource table before start. Denied means not started.
 - Menu lists only apps that are registered or present in the install directory. Settings, Remote, Wireless, Calc, Stopwatch, Timer stay out until a real app is there.
 
-### Builder (off device)
+### Builder
 
-Not in this repo. A desktop tool takes app source and emits `app.elf` and `app.json`. This repo consumes the artifact. The README claim of an in-tree builder is removed or pointed at the other repo.
+In this repo. `python desktop/orp_build.py` compiles one C or C++ file with the Xtensa toolchain and packs a `.orp`. The packer refuses an undefined symbol that is not in `oiria_syms.inc` or `oiria_attach`. There is no `app.json`. The capability bits, the name, and the hardware word are the ORP header. See [ORP.md](ORP.md).
 
-Spec for the artifact:
+The old paragraph that said the builder lived in another repo is wrong.
+
+The artifact is a `.orp`, not `app.elf` plus `app.json`. The list below is the old shape. Do not build that.
 
 - `app.elf`: Xtensa ELF, linked against the exported host symbols. The list of symbols is generated from the firmware build and checked in.
 - `app.json`: name, version, capabilities (`sd`, `gpio`, `wireless`, `wake`), entry symbol.

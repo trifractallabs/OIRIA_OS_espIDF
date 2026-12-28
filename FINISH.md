@@ -1,0 +1,54 @@
+# Finish the device
+
+The documentation is already split. This page does not replace those files. It says what each one is, what the tree already contains, and the short list that is still between this tree and a watch you can wear.
+
+Nothing on this page has been run on the chip from this tree.
+
+## Where it is written
+
+| File | What it is |
+|---|---|
+| [README.md](README.md) | What the OS is for. |
+| [BUILD.md](BUILD.md) | ESP-IDF 5.5.2, clone, `idf.py build`, flash. |
+| [ORP.md](ORP.md) | The app package, the C and C++ subset, and the desktop build command. |
+| [SPEC_FOUNDATION.md](SPEC_FOUNDATION.md) | What an app is allowed to assume. Corrected against the tree on 28 December 2026. |
+| [MASTER_TODO.md](MASTER_TODO.md) | The open boxes. Do not copy them into a second list. |
+| [ashtodo.md](ashtodo.md) | Things only a person at the board can do: the first panel run, exFAT, LittleFS, ext4 write, USB MSC. |
+| [BOARD_REVISION_TODO.md](BOARD_REVISION_TODO.md) | The next PCB. Battery sense, charge pins, USB-C flip, temp sensor, protection, the expansion port. |
+| [todo_suggested_apps.md](todo_suggested_apps.md) | Apps other watches ship. Not a commitment. |
+| [styleguide.md](styleguide.md) | How code in this tree is written. |
+
+`prereqs.md` is only a pointer. The old "next is sleep" line in it is finished.
+
+## Done in the tree
+
+Boot, sleep, and power. dplbs brings the device up. Idle is the menu, five minutes, no radio. Light sleep keeps apps in RAM and keeps the step counter on the BMA400. Hibernate writes pool files and the app names, then deep-sleeps. Shutdown keeps the names and does not reopen them. There is no fuel gauge. The board does not have the pins.
+
+Drivers that probe. The panel, touch, accelerometer, heart-rate sensor, RTC, magnetometer, NFC, LoRa, encoder, button, and USB serial each have a probe. The panel cannot answer an ID read. Before init the probe returns not-finished, and that is not a rescue. BLE has no probe. The radio is started as a peripheral.
+
+Motion and heart rate. Steps are the chip's own counter. The CPU reads it once a second and again after light sleep. A fitness session can be started, paused, and stopped with no screen. VO2 is an estimate and stays zero until a resting rate and a max rate exist.
+
+Apps. An `.orp` is scanned from `/sdcard/apps`, checked, and relocated. A bad import is refused before relocate. The menu lists whatever was admitted plus the firmware menu. Pipes and pools are claimed and released. The desktop command that builds a package is `python desktop/orp_build.py`. It runs on Windows and Linux. A `.cpp` file is the subset in [ORP.md](ORP.md): no exceptions, no RTTI, no `new`, no libstdc++.
+
+Files. FAT mount, reformat, ext4 inspect, NTFS list, eject, and `/fs` go through one command door. exFAT, LittleFS, ext4 write, and USB mass storage are the four items in [ashtodo.md](ashtodo.md).
+
+## Not required to call it finished
+
+These stay open and do not block a first wearable:
+
+- A full DOM, more fonts, a yap compose window.
+- ext4 write, USB mass storage, exFAT, LittleFS.
+- The CC1101. It is not on this board. It is a companion, off the expansion port.
+- The board respin. Firmware does not invent battery, charge, or temperature pins.
+
+## What is left
+
+In this order.
+
+1. **Build it with PSRAM on.** Both framebuffers are PSRAM-only. `CONFIG_SPIRAM` is unset in the committed `sdkconfig`. Without it the panel path returns no memory. The rest of the suggested settings are in [ashtodo.md](ashtodo.md).
+2. **Flash it and look at the panel.** The first hardware run is still the unchecked list in [ashtodo.md](ashtodo.md): ready log, black clear, boot text, a window that updates, no torn-frame storm, no watchdog reset. This tree has not been flashed from here.
+3. **Close the claim hole.** A GPIO or wireless write can still skip the claim. `on_syscall` is never called. That box is in [MASTER_TODO.md](MASTER_TODO.md).
+4. **One app on the widget tree, on the glass.** The menu is the only shipping window. Hit-testing exists. A second app that uses it does not. Health is in `_deprecated`.
+5. **Do not arm LoRa on GPIO 10–13.** Those numbers in `wiring.h` are the panel. `LORA_DIO1` is not a wake source until the pin is named again. [BOARD_REVISION_TODO.md](BOARD_REVISION_TODO.md) says the real chip select is not known yet.
+
+After those five, the device is a watch you can boot, read, and load a package onto. The respin is what makes it a watch you can charge and trust the battery on.

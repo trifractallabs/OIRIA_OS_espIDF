@@ -53,7 +53,7 @@ why: bash is too simple. lua slow and big. java too huge and does not allow manu
 
 ---
 
-**Build:** this repo is the ESP-IDF project. See [BUILD.md](BUILD.md).
+**Build:** this repo is the ESP-IDF project. See [BUILD.md](BUILD.md). What is already in the tree, and what is left to wear it, is [FINISH.md](FINISH.md).
 
 ```bash
 . ~/esp/esp-idf/export.sh
