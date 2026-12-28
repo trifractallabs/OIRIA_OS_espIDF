@@ -28,7 +28,7 @@ Drivers that probe. The panel, touch, accelerometer, heart-rate sensor, RTC, mag
 
 Motion and heart rate. Steps are the chip's own counter. The CPU reads it once a second and again after light sleep. A fitness session can be started, paused, and stopped with no screen. VO2 is an estimate and stays zero until a resting rate and a max rate exist.
 
-Apps. An `.orp` is scanned from `/sdcard/apps`, checked, and relocated. A bad import is refused before relocate. The menu lists whatever was admitted plus the firmware menu. Pipes and pools are claimed and released. The desktop command that builds a package is `python desktop/orp_build.py`. It runs on Windows and Linux. A `.cpp` file is the subset in [ORP.md](ORP.md): no exceptions, no RTTI, no `new`, no libstdc++.
+Apps. An `.orp` is scanned from `/sdcard/apps`, checked, and relocated. A bad import is refused before relocate. The menu lists whatever was admitted, the firmware menu, Face, and the remade set in `os_code/applications/ship`: Watch, Files, Browser, Pong, Snake, 2048, SigGen, Scope, Health, Settings, Keyboard, Toplethos, and Ducky. SigGen does not drive the panel data pin. Scope does not sample the backlight. Pipes and pools are claimed and released. The desktop command that builds a package is `python desktop/orp_build.py`. It runs on Windows and Linux. A `.cpp` file is the subset in [ORP.md](ORP.md): no exceptions, no RTTI, no `new`, no libstdc++.
 
 Files. FAT mount and reformat, ext4 inspect, and ext4 read/write through lwext4. LittleFS mounts the internal `sys` partition. NTFS list, eject, and `/fs` go through one command door. exFAT mount still needs `FF_FS_EXFAT` in the IDF tree. USB host MSC is compiled in. A stick has not been proven from here.
 
