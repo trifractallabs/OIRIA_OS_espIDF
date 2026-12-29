@@ -33,6 +33,12 @@ December 28, 2026, 23:59 CST
 -what specific changes you performed in this update: An image in a page is four lines, in brackets, saying the chip cannot load that element. Phone starts bluetooth (the watch name is Oiria) or the USB serial terminal. Settings is a list: phone, sleep window, stay awake, brightness, clock, battery, and debug. Starting bluetooth a second time does nothing.
 -why: the page skipped pictures with no mark, and settings was one line of time and a link flag.
 
+December 29, 2026, 02:20 CST
+-overall goal: settings does not live in this folder
+-what specific changes you performed in this update: The settings source left ship. It is os_code/applications/settings, with its own header and note. The menu still reaches it because register_shipped calls register_settings.
+-why: it is its own app, and the ship file was the wrong place for the whole config.
+
+
 
 
 
