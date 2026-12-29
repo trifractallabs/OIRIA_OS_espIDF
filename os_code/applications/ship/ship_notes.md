@@ -23,4 +23,10 @@ December 28, 2026, 17:02 CST
 -what specific changes you performed in this update: Right moves from today to a 24-hour range chart, then to a live pulse wave. Each hour keeps its lowest and highest rate and that chart is stored for the day. The live page leaves the optical sensor on and draws the pulse. It is not EEG. This watch has no electrodes for that.
 -why: a single number is not the screen people expect, and calling the optical wave EEG would be false.
 
+December 28, 2026, 19:18 MST
+-overall goal: a browser you can read with a finger
+-what specific changes you performed in this update: The browser reads a static page into lines, keeps the links, and drops scripts and styles. A drag scrolls. A tap on a link follows it. Swipes also move. The start page points at Neocities and GitHub Pages. A fetch stops at 48 KiB, and https uses the certificate bundle when the build has one.
+-why: the old screen showed the first bytes of a bookmark, and a touch never reached the app.
+
+
 

@@ -61,6 +61,8 @@ struct InputEvent {
     int32_t            delta = 0;
     uint32_t           timestamp = 0;
     HIDTarget target;
+    int16_t            x = 0;
+    int16_t            y = 0;
 };
 
 

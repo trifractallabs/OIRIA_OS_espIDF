@@ -9,15 +9,28 @@
 static int16_t px = -32, py = -32;
 static int visible = 0;
 static uint32_t last_ms = 0;
-
-static std::shared_ptr<Window> first_win;
-static uint16_t first_id = 0;
-static uint32_t first_ms = 0;
+static int sent_touch = 0;
 
 static uint32_t now_ms(void)
 {
     return (uint32_t)(esp_timer_get_time() / 1000);
 }
+
+static void to_app(int16_t x, int16_t y, KeyAction action, uint16_t key)
+{
+    InputEvent ev{};
+    ev.timestamp = now_ms();
+    ev.source_device_type = HIDInputDeviceType::Mouse;
+    ev.action = action;
+    ev.key = key;
+    ev.x = x;
+    ev.y = y;
+    appManager::instance().route_input_to_focused(ev);
+}
+
+static std::shared_ptr<Window> first_win;
+static uint16_t first_id = 0;
+static uint32_t first_ms = 0;
 
 void touch_interact_init(void)
 {
@@ -26,6 +39,7 @@ void touch_interact_init(void)
     first_id = 0;
     first_ms = 0;
     last_ms = 0;
+    sent_touch = 0;
 }
 
 void touch_interact_point(int16_t x, int16_t y, int down)
@@ -66,6 +80,7 @@ void touch_interact_point(int16_t x, int16_t y, int down)
                 /* On-screen HID owns this point. Converted event goes to
                    the target focus. Raw XY is discarded. */
                 if (appManager::instance().is_using_onscreen_hid()) {
+                    sent_touch = 0;
                     appManager::instance().route_input_to_focused(ev);
                     first_win = win;
                     first_id = id;
@@ -78,6 +93,7 @@ void touch_interact_point(int16_t x, int16_t y, int down)
 
     /* Raw pointer path. Suppressed while an on-screen HID is active. */
     if (appManager::instance().is_using_onscreen_hid()) {
+        sent_touch = 0;
         first_win = win;
         first_id = id;
         first_ms = t;
@@ -92,11 +108,15 @@ void touch_interact_point(int16_t x, int16_t y, int down)
         took = win->GetCanvas()->ControlPoint(x - ox, y - oy, 1);
     }
     if (took) {
+        sent_touch = 0;
         first_win = win;
         first_id = id;
         first_ms = t;
         return;
     }
+
+    sent_touch = 1;
+    to_app(x, y, KeyAction::Tap, 0);
 
     /* double tap on the same element */
     if (first_win && first_id && (t - first_ms) <= 500 && id && id == first_id && win == first_win) {
@@ -127,12 +147,20 @@ void touch_interact_drag(int16_t x, int16_t y)
     px = x;
     py = y;
     if (WindowManager::getInstance().pointer_control(x, y, 0)) return;
+    if (sent_touch) to_app(x, y, KeyAction::PositionDelta, 0);
     std::shared_ptr<Window> win;
     WindowManager::getInstance().hit_element(x, y, &win);
     if (!win || !win->GetCanvas()) return;
     int ox = 0, oy = 0, ww = 0, wh = 0;
     win->get_physical_bounds(ox, oy, ww, wh);
     win->GetCanvas()->ControlPoint(x - ox, y - oy, 0);
+}
+
+void touch_interact_lift(void)
+{
+    if (!sent_touch) return;
+    sent_touch = 0;
+    to_app(px, py, KeyAction::Release, 0);
 }
 
 void touch_interact_gesture(int gesture, int16_t x, int16_t y)
@@ -142,10 +170,10 @@ void touch_interact_gesture(int gesture, int16_t x, int16_t y)
     visible = 1;
     const int step = 24;
     switch (gesture) {
-        case CST816_GESTURE_SWIPE_UP:    py -= step; break;
-        case CST816_GESTURE_SWIPE_DOWN:  py += step; break;
-        case CST816_GESTURE_SWIPE_LEFT:  px -= step; break;
-        case CST816_GESTURE_SWIPE_RIGHT: px += step; break;
+        case CST816_GESTURE_SWIPE_UP:    py -= step; to_app(x, y, KeyAction::Tap, KEY_UP); break;
+        case CST816_GESTURE_SWIPE_DOWN:  py += step; to_app(x, y, KeyAction::Tap, KEY_DOWN); break;
+        case CST816_GESTURE_SWIPE_LEFT:  px -= step; to_app(x, y, KeyAction::Tap, KEY_LEFT); break;
+        case CST816_GESTURE_SWIPE_RIGHT: px += step; to_app(x, y, KeyAction::Tap, KEY_RIGHT); break;
         case CST816_GESTURE_SINGLE:
             px = x; py = y;
             break;
