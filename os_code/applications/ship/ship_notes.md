@@ -28,5 +28,11 @@ December 28, 2026, 19:18 MST
 -what specific changes you performed in this update: The browser reads a static page into lines, keeps the links, and drops scripts and styles. A drag scrolls. A tap on a link follows it. Swipes also move. The start page points at Neocities and GitHub Pages. A fetch stops at 48 KiB, and https uses the certificate bundle when the build has one.
 -why: the old screen showed the first bytes of a bookmark, and a touch never reached the app.
 
+December 28, 2026, 23:59 CST
+-overall goal: a picture placeholder, a phone link, and a settings list
+-what specific changes you performed in this update: An image in a page is four lines, in brackets, saying the chip cannot load that element. Phone starts bluetooth (the watch name is Oiria) or the USB serial terminal. Settings is a list: phone, sleep window, stay awake, brightness, clock, battery, and debug. Starting bluetooth a second time does nothing.
+-why: the page skipped pictures with no mark, and settings was one line of time and a link flag.
+
+
 
 

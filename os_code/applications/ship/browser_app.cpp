@@ -196,6 +196,23 @@ void BrowserApp::parse(const char* html, int len)
                     is_name(name, end, "li") || is_name(name, end, "tr") ||
                     is_name(name, end, "hr");
         int anchor = is_name(name, end, "a");
+        int image = is_name(name, end, "img");
+        if (!closing && image && nlines < k_lines) {
+            static const char* hold[] = {
+                "[can't load this",
+                "web element!",
+                "this chip is",
+                "weak!]",
+            };
+            int k;
+            newline();
+            for (k = 0; k < 4 && nlines < k_lines; k++) {
+                snprintf(rows[nlines].text, k_cols, "%s", hold[k]);
+                rows[nlines].link = -1;
+                nlines++;
+            }
+            col = 0;
+        }
         if (!closing && anchor) {
             newline();
             char href[160];

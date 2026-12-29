@@ -194,6 +194,9 @@ static void host_task(void *param)
 
 void ble_link_start(void)
 {
+    static int up;
+    if (up) return;
+    up = 1;
     nimble_port_init();
     ble_svc_gap_init();
     ble_svc_gatt_init();

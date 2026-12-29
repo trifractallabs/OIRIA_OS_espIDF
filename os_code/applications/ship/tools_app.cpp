@@ -1,7 +1,5 @@
 #include "app_win.hpp"
 #include "siggen_play.h"
-#include "ble_link.h"
-#include "motion_svc.h"
 #include "hardware/drivers/audio/audio.h"
 #include "os_code/core/rs_vm/vm/rs_vm.hpp"
 #include "os_code/core/rs_vm/vm/rs_vm_parse.hpp"
@@ -103,50 +101,6 @@ void ScopeApp::on_start()
     ship_label(body, 12, 48, 210, 48);
     win->root = box;
     win->dirty = true;
-}
-
-class SettingsApp : public AppBase {
-public:
-    explicit SettingsApp(const ApplicationConfig& cfg) : AppBase(cfg) {}
-    void on_start() override;
-    void on_stop() override { body = nullptr; ship_close(win); }
-    void tick_app(uint32_t dt) override;
-    void receive_event_input(const void*) override {}
-private:
-    std::shared_ptr<Window> win;
-    ui_widget_t* body = nullptr;
-    char text[120];
-    uint32_t acc = 0;
-    void show();
-};
-
-void SettingsApp::show()
-{
-    const s_displayTime* t = &v_env.displayTime;
-    snprintf(text, sizeof text, "%02u:%02u:%02u\nlink %s\n%lu steps\nOiria",
-             t->hh, t->mm, t->ss,
-             ble_link_connected() ? "up" : "down",
-             (unsigned long)motion_steps());
-    if (body) body->text = text;
-    if (win) win->dirty = true;
-}
-void SettingsApp::on_start()
-{
-    ui_widget_t* box;
-    win = ship_open(this, "settings", 2);
-    box = ui_w_box(nullptr, win->Currentcfg.win_width, win->Currentcfg.win_height);
-    body = ui_w_label(box, text);
-    ship_label(body, 16, 32, 200, 80);
-    win->root = box;
-    show();
-}
-void SettingsApp::tick_app(uint32_t dt)
-{
-    acc += dt;
-    if (acc < 1000) return;
-    acc = 0;
-    update_display_time(&v_env.displayTime);
-    show();
 }
 
 class KeyboardApp : public AppBase {
@@ -336,12 +290,6 @@ void register_scope()
     reg_tool("ScopeApp", "Scope", "Does not sample the backlight",
              (uint32_t)AppCapability::NEEDS_WINDOW,
              [](const ApplicationConfig& c) { return std::make_shared<ScopeApp>(c); });
-}
-void register_settings()
-{
-    reg_tool("SettingsApp", "Settings", "Time, link, steps",
-             (uint32_t)AppCapability::NEEDS_WINDOW,
-             [](const ApplicationConfig& c) { return std::make_shared<SettingsApp>(c); });
 }
 void register_keyboard()
 {
