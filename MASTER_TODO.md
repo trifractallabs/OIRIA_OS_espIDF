@@ -31,7 +31,7 @@ Those open items are the old prerequisite list. The order is:
 - [x] File types live in `ofv_mode.h`. rShell, input, yap, and the file viewer do not include `d_sdc.h`.
 - [x] `/fs` is `fs_command`. `remote_cmds.c` does not include a filesystem backend. Mount records `RES_SD` for `storage`. Eject and card-removed release it.
 - [x] One claim door for GPIO and wireless. A script pin mode, write, or read calls `claim_gpio`. `oiria_gpio_write` and `oiria_wireless` already claimed. `on_syscall` is still unused. The doors are those functions, not a second switch.
-- [ ] exFAT mount needs `FF_FS_EXFAT` in the IDF tree. LittleFS mount needs the component. ext4 read/write is wired to lwext4 and needs that library present. USB MSC ops return not-supported until the component is added. Those four are in `ashtodo.md`. They are not a second door.
+- [ ] exFAT mount needs `FF_FS_EXFAT` in the IDF tree. LittleFS and ext4 read/write are in the tree. USB host MSC is in the component manifest. A stick on the bench is the proof. Device-mode MSC, the card as a PC drive, is a separate switch. Those open pieces are in `ashtodo.md`. They are not a second door.
 
 ### Boot, sleep, power
 
@@ -42,27 +42,29 @@ Those open items are the old prerequisite list. The order is:
 
 ### Apps
 
-- [ ] Loader: scan `/sdcard/apps` (`<name>.orp`, `<name>/<name>.orp`, or `<name>/app.orp`). Checks hardware bits and component versions, then `elf_loader` relocates the image. An undefined symbol that is not in `oiria_syms.inc` (or `oiria_attach`) is refused before relocate. The ELF entry calls `oiria_attach_app` with `oiria_app_ops`. `desktop/orp_build.sh` compiles one C file with the ESP32-S3 gcc and packs it. `apps/hello/hello.c` is the sample. The firmware side is `namespace oiria` in `ext_programs/host/`. A capability it did not set is refused. Scan admits and does not open. `app_load_orp`, `/app open`, and a hibernate restore open. A package with no window gets a text window. `/app list` prints the admitted names. The menu draws that registry. A failed start stays on the menu and unloads the package. Not run on the chip from this tree.
+- [x] Loader: scan `/sdcard/apps` (`<name>.orp`, `<name>/<name>.orp`, or `<name>/app.orp`). Checks hardware bits and component versions, then `elf_loader` relocates the image. An undefined symbol that is not in `oiria_syms.inc` (or `oiria_attach`) is refused before relocate. The ELF entry calls `oiria_attach_app` with `oiria_app_ops`. `desktop/orp_build.sh` compiles one C file with the ESP32-S3 gcc and packs it. `apps/hello/hello.c` is the sample. The firmware side is `namespace oiria` in `ext_programs/host/`. A capability it did not set is refused. Scan admits and does not open. `app_load_orp`, `/app open`, and a hibernate restore open. A package with no window gets a text window. `/app list` prints the admitted names. The menu draws that registry. A failed start stays on the menu and unloads the package. Not run on the chip from this tree.
 - [x] Menu reads the install directory. The rows are `list_registered_apps()`. That is the scan of `/sdcard/apps` and any firmware app that registered. No hardcoded name. Not run on the chip from this tree.
+- [x] Firmware apps, compiled in, not loaded from the card. Settings is `os_code/applications/settings`. It reads and writes `v_env` in RAM and does not save `os.conf`. Phone opens the Bluetooth link or the USB terminal. Files is the horizontal browser and can show a picture or text. Browser is a touch reader and leaves a note where a picture would be. Health shows the day range and a live optical trace. Not run on the chip from this tree.
 - [x] Streams: `cleanup_old_app` and `DestroyAllApps` unregister a pipe and release its `RES_PIPE` row before the app object is destroyed. A pool is a `RES_POOL` row from `establish_pool`. A pipe is a `RES_PIPE` row from `emplace_pipe`. Not run on the chip from this tree.
 
 ### Display and input
 
-- [ ] ST7789 probe follows the panel state machine. READY or SLEEP is present. ERROR is a failure. IDLE or PROBE is not finished, not absent, and does not enter rescue. There is no ID read. The first hardware run has not happened (`ashtodo.md`).
-- [x] Hit-testing and the widget tree exist. Face is a firmware app on that tree: a digit clock, a step count, and an arc. The menu lists it because it registered. Confirm the picture on the panel.
-- [ ] Toolbar is a window. Title bar uses the window name. Confirm that on the panel, not only on the desktop renderer.
+- [x] ST7789 probe follows the panel state machine. READY or SLEEP is present. ERROR is a failure. IDLE or PROBE is not finished, not absent, and does not enter rescue. There is no ID read.
+- [ ] The first panel run has not happened. The order is in `ashtodo.md`.
+- [x] Hit-testing and the widget tree exist. Face is a firmware app on that tree: a digit clock, a step count, and an arc. The menu lists it because it registered. A touch point reaches the focused app. Confirm the picture on the panel.
+- [ ] Toolbar is a window class. Title bar uses the window name. Confirm that on the panel, not only on the desktop renderer.
 
 ### Radios and files
 
 - [x] BLE peripheral. Service 0x0A10, write 0x0A11, notify 0x0A12. Heartbeat and the `53 4C` sleep window. `remote_handle_line` replies on the UART and on the notify. NimBLE if that stack is on, Bluedroid otherwise. The name in `bluetooth_autoconnect` is not dialed. Not run on the chip from this tree.
 - [x] LoRa does not arm GPIO 10–13. Those defines are `GPIO_NUM_NC`. The probe returns not-found and does not configure a pin. The real chip select is still unnamed. Do not put the panel numbers back.
 - [ ] CC1101 has no driver. `SPI_CS_RADIO` is commented out.
-- [ ] exFAT, LittleFS, the lwext4 sources, and USB mass storage are the four items in `ashtodo.md`. The door in front of them is done. FAT, NTFS list, ext4 inspect, query, HTTP get, eject, and `/sys` already go through `fs_command`.
+- [ ] exFAT mount, and a USB stick on the bench, are the open items in `ashtodo.md`. LittleFS and ext4 read/write are in the tree. FAT, NTFS list, ext4 inspect, query, HTTP get, eject, and `/sys` already go through `fs_command`.
 - [ ] yapSys sends and receives. The compose screen is still the empty stub.
 
 ### Not required to leave experimental
 
-Full DOM for a second chip. More fonts. ext4 write. USB MSC. A yap compose window. The board respin.
+Full DOM for a second chip. More fonts. A yap compose window. Device-mode USB MSC. The board respin. ext4 write is in the tree.
 
 ## Event listen
 

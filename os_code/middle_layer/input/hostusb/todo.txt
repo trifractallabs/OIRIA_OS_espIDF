@@ -1,2 +1,1 @@
-mass storage (via sd card on spi) or read usb drives (we'll save this for later, because it's complex)
-and rubber ducky
+USB host mass storage is in the tree. A stick on the bench is still the proof. Device-mode MSC, the card as a PC drive, is not enabled. Ducky is a firmware app.

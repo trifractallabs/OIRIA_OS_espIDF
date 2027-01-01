@@ -116,7 +116,9 @@ A unified, flexible dataflow system for the ESP32-S3 OS. It combines:
 
 ---
 
-## TODO 
+## TODO
+
+This is the stream design, not the master list. The open boxes for the watch are [MASTER_TODO.md](../../MASTER_TODO.md). These five were not rechecked on 1 January 2027.
 
 1. Complete `rshell_pump.cpp` routing + basic sinks.
 2. Implement PSRAM ring template.

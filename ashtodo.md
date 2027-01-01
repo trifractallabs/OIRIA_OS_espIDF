@@ -29,13 +29,12 @@ Why vendor it:
 - The library is small and has no heavy dependencies.
 - We need to point its block-device callbacks at our `fs_block` layer so it reads and writes through the same SD/USB path as everything else.
 
-What you would actually do:
-1. Clone https://github.com/gkostka/lwext4 into `third_party/lwext4`.
-2. Add its sources to the CMake build.
-3. Write a thin adapter that implements lwext4's `ext4_blockdev` using `fs_block_read` / `fs_block_write`.
-4. Call its mount function when the probe says ext4.
+What you would actually do, and what is already done:
+1. lwext4 is the submodule at `third_party/lwext4`, and its sources are in the CMake build.
+2. `fs_lwext4.c` is the block-device adapter. Mount is `fs_lwext4_mount`.
+3. A card that probes as ext4 uses that path. Inspection stays in `fs_ext4`.
 
-Until that adapter exists, ext4 stays read-only analysis. That is intentional. Writing ext4 from a watch is optional; reading a Linux-formatted card is the useful part.
+The old "until the adapter exists, ext4 stays read-only" line is finished. A card on the bench is still the proof.
 
 ## Display (ST7789V2 / framebuffer)
 
@@ -60,26 +59,27 @@ Rewritten December 2026; see `hardware/drivers/lcd/fb/fb_notes.md` and `hardware
 
 ### Recommended IDF settings
 
-I did not change `sdkconfig`. These are what the display code assumes or works better with. Suggest putting them in `sdkconfig.defaults` so a fresh checkout builds the same way (the committed `sdkconfig` has `CONFIG_SPIRAM` unset and `CONFIG_FREERTOS_HZ=100`):
+Checked against `sdkconfig` on 1 January 2027. PSRAM and the tick rate are set. The optional SPI-master-in-IRAM switch is still off.
 
 ```
 CONFIG_SPIRAM=y
-# use the mode of your module's PSRAM: octal on R8 modules (e.g. N16R8), quad on R2 modules:
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_FREERTOS_HZ=1000
 CONFIG_SPI_MASTER_ISR_IN_IRAM=y
-# optional, a little less latency per SPI transaction:
-CONFIG_SPI_MASTER_IN_IRAM=y
+# optional, still unset:
+# CONFIG_SPI_MASTER_IN_IRAM is not set
 ```
 
-- [ ] `CONFIG_SPIRAM=y` is required: both framebuffers (2 x 131 KB) are PSRAM-only. Without it `framebuffer_alloc()` returns `ESP_ERR_NO_MEM`.
-- [ ] `CONFIG_FREERTOS_HZ=1000`: at 100 Hz, `pdMS_TO_TICKS(n)` is 0 for n < 10, so `vTaskDelay(pdMS_TO_TICKS(1))` (used in `UpdateAll`, `MWenv.cpp`) is a plain yield and any wait under 10 ms is no wait. The new display code rounds short waits up to one tick, but other code does not.
+- [x] `CONFIG_SPIRAM=y` is set. Both framebuffers are PSRAM-only. Octal, 80 MHz.
+- [x] `CONFIG_FREERTOS_HZ=1000` is set. A 1 ms delay is one tick, not a yield.
+- [x] `CONFIG_SPI_MASTER_ISR_IN_IRAM=y` is set.
+- [ ] `CONFIG_SPI_MASTER_IN_IRAM` is still off. It is optional.
 
 ## Design and planning
 
 - [ ] Make a Signalis-like UI moodboard to inform design patterns for the visual surface.
-- [x] **Master list.** `MASTER_TODO.md`. The open hole recorded there is event listen: a function on a wake, then sleep. `wake_subscribe` only resumes an app.
+- [x] **Master list.** `MASTER_TODO.md`. Event listen is checked there. What is still open is the first panel run, exFAT, a USB stick on the bench, and the board spin.
 - [ ] **Expansion port spec (flagship feature).** Write `expansion_port_spec.md` before the board spin locks pins, and share it with the phone designer so both devices match. Cover: pinout (current J8: 3V3, GND, SDA, SCL, GPIO5, GPIO6; consider 8 pins with `INT` and `DET`), 3.3 V logic, 3V3 current budget, backfeed protection, GND mating first; port on its own I2C bus (`i2c_2`); dumb I2C sensors identified by read-only scan + chip ID register, never magic-byte writes; smart accessories identify over a UART hello + header (magic, version, vendor/product ID, capabilities, CRC); alternate modes (e.g. SPI) only when the accessory owns the whole port, with timeout/`DET` fallback to UART.
 
 ## Next board spin

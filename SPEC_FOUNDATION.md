@@ -2,7 +2,7 @@
 
 One device. Apps sit on three foundations: drivers and kernel, a kernel rework, and a loader with a builder. Nothing here is a separate product. A watch face and a signal tool are apps. They use the same boot, the same drivers, the same loader.
 
-Corrected 28 December 2026 against the tree. The driver table and the builder paragraph below had fallen behind [FINISH.md](FINISH.md). The decisions in section 3 still hold. Where this file still says `app.json`, the package is an ORP header. See [ORP.md](ORP.md).
+Corrected 1 January 2027 against the tree. The driver table and the claim line below had fallen behind [FINISH.md](FINISH.md) and [MASTER_TODO.md](MASTER_TODO.md). The decisions in section 3 still hold. Where this file still says `app.json`, the package is an ORP header. See [ORP.md](ORP.md).
 
 ---
 
@@ -17,10 +17,10 @@ A row is done when the part has a probe, or an explicit "no probe", and a presen
 | ST7789 | yes, no ID read | the window and canvas calls | First panel run. See [ashtodo.md](ashtodo.md). |
 | Encoder | yes | input events | Confirm on the board. |
 | Button | yes | input events | Confirm on the board. |
-| CST816 | yes | one point, hit-testing | No gesture model. |
+| CST816 | yes | one point, hit-testing | The point reaches the focused app. There is no gesture recognizer. |
 | BMA400 | yes | `oiria_sensor` motion, the step counter | The interrupt pin is not wired. |
-| MAX30102 | yes | `oiria_sensor` heart rate, the fitness session | VO2 needs a resting rate. |
-| SD | yes | `oiria_file_*` | exFAT, LittleFS, ext4 write, USB MSC. [ashtodo.md](ashtodo.md). |
+| MAX30102 | yes | heart rate, the fitness session, the day range, a live optical trace | VO2 needs a resting rate and a max. |
+| SD | yes | `oiria_file_*` | exFAT mount, and a USB stick on the bench. LittleFS and ext4 write are in. [ashtodo.md](ashtodo.md). |
 | USB serial | yes | the console | Phone file sync is the BLE path, not this probe. |
 | BLE | no probe | the peripheral in [MASTER_TODO.md](MASTER_TODO.md) | `hrs_ble.h` has a null probe on purpose. |
 | LoRa1262 | yes | yap send and poll | Do not arm GPIO 10–13. Those are the panel. |
@@ -38,11 +38,11 @@ A row is done when the part has a probe, or an explicit "no probe", and a presen
 | Wake | `wake_subscribe` resumes an app. `wake_listen` runs a function and returns. Light sleep is `wake_sleep_if_idle`. |
 | App manager | Starts a registered app. Loads an ORP from the card. Scan admits and does not open. |
 | Capabilities | Granted at load. A missing bit returns -1 from the host call. |
-| Resource table | `res_claim` / `res_release_app`. GPIO and wireless are still bypassable. See [MASTER_TODO.md](MASTER_TODO.md). |
+| Resource table | `res_claim` / `res_release_app`. A script pin mode, write, or read calls `claim_gpio`. `oiria_gpio_write` and `oiria_wireless` claim. `on_syscall` is unused. |
 | Performance mode | `enter_performance` / `leave_performance`. |
 | Unload | Stops the task, drops the app, then `esp_elf_deinit`. |
 
-Complete when: an app starts, holds only what it was given, can be stopped, and a missing driver does not stop boot unless the config marks it critical. The claim hole is the piece that is not met.
+Complete when: an app starts, holds only what it was given, can be stopped, and a missing driver does not stop boot unless the config marks it critical. That is met in the tree. It has not been run on the chip.
 
 ---
 
@@ -59,10 +59,10 @@ The kernel is the boot machine, the device table, wake, and who gets the CPU. rs
 
 ### Change
 
-These were the rework. They are in the tree. The one that is not finished is the claim hole in section 1.
+These were the rework. They are in the tree.
 
 - **Subscribe.** `wake_subscribe` names a reason. `wake_dispatch` and `wake_on_cpu_return` call the resume hook. `wake_listen` is the path that runs and returns.
-- **Resource table.** `res_claim` records pools, pipes, GPIO, wireless, SD, and wake. `res_release_app` runs on stop. A GPIO or wireless write can still skip the claim.
+- **Resource table.** `res_claim` records pools, pipes, GPIO, wireless, SD, and wake. `res_release_app` runs on stop. A script pin or wireless use goes through the claim.
 - **Performance mode.** `enter_performance(name)` pauses every other running app. `leave_performance` resumes only those.
 - **Probes.** Encoder, button, USB serial, LoRa, the RTC, the magnetometer, and NFC have probes. BLE stays a null probe.
 - **BOM rows.** IST8310, DS3231, and PN532 are real rows with real probes. They are not app-facing calls yet.

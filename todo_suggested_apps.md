@@ -8,6 +8,19 @@ Sorted by app name. Importance is for this watch.
 - mid: worth a screen, but a radio, a pin, or the phone link is only partly there.
 - low: needs a part this board does not have.
 
+A few of these names are already a firmware app. That is not the whole job in the row.
+
+| Name in this list | What is in the firmware |
+|---|---|
+| Archive, Gallery | Files. A horizontal browser. It can show a picture or text. |
+| Heart rate, Blood oxygen, Steps, Exercise, Workout, Activity | Health, and the fitness session under it. No move, exercise, and stand rings. |
+| Clock, Watch face | Face, and Watch. |
+| Settings, About | Settings. It edits `v_env`. The version is one row. |
+| Power | Settings shows the battery percent. There is still no fuel gauge. |
+| Snake | Snake. Pong and 2048 are there too. |
+| Bad USB | Ducky. A saved script, not a full payload manager. |
+| Phone | A link screen. Bluetooth or the USB terminal. Not a call. |
+
 appname|descriptor|importance
 125 kHz RFID|Flipper. Read and save a low-frequency card.|low
 About|Flipper, Apple, and Samsung. Firmware name and version.|high
